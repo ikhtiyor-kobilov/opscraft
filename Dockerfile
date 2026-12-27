@@ -7,20 +7,22 @@ FROM node:22-alpine AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund
 
 ##########################################################################
 # 2. builder — compiles the Next.js standalone bundle
 ##########################################################################
-FROM node:22-alpine AS builder
-WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+FROM deps AS builder
 ENV NEXT_OUTPUT_STANDALONE=1
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # DATABASE_URL is only needed at runtime; a placeholder keeps the build hermetic.
 ENV DATABASE_URL=postgresql://placeholder:placeholder@localhost:5432/placeholder
-RUN npm run build
+# Keeps the Turbopack and TypeScript caches between builds.
+RUN --mount=type=cache,target=/app/.next/cache npm run build
+
+FROM node:22-alpine AS otel
+WORKDIR /otel
+RUN --mount=type=cache,target=/root/.npm npm install --prefer-offline --no-audit --no-fund @opentelemetry/api@1.10.0 @opentelemetry/auto-instrumentations-node@0.85.0
 
 ##########################################################################
 # 3. runner — minimal, non-root production image
@@ -39,6 +41,7 @@ RUN addgroup -g 1001 -S nodejs && adduser -S opscraft -u 1001
 COPY --from=builder --chown=opscraft:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=opscraft:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=opscraft:nodejs /app/public ./public
+COPY --from=otel /otel/node_modules /node_modules
 
 # Boot tooling: migrations, healthcheck, entrypoint and the SQL to apply
 COPY --chown=opscraft:nodejs docker/migrate.mjs ./scripts/migrate.mjs

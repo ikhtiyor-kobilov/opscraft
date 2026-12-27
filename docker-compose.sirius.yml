@@ -1,0 +1,18 @@
+services:
+  app:
+    environment:
+      OTEL_SERVICE_NAME: opscraft
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=opscraft,deployment.environment=production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_LOGS_EXPORTER: none
+      OTEL_NODE_RESOURCE_DETECTORS: env,host,process
+      # Without these two the Telegram bot token ends up in traces.
+      OTEL_NODE_DISABLED_INSTRUMENTATIONS: undici,dns,net,fs
+      NEXT_OTEL_FETCH_DISABLED: "1"
+    networks: [opscraft, sirius]
+
+networks:
+  sirius:
+    external: true
+    name: sirius_default

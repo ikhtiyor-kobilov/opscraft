@@ -7,7 +7,7 @@ npm-debug.log*
 .env.local
 .env.*.local
 README.md
-docker-compose.yml
+docker-compose*.yml
 Dockerfile
 .dockerignore
 coverage
