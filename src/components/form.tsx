@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------- toasts */
 
-type ToastAction = { label: string; run: () => void };
+type ToastAction = { label: string; run: () => void; /** Without one it is the arrow that takes a change back. */ icon?: ReactNode };
 type Toast = { id: number; text: string; action?: ToastAction };
 const ToastContext = createContext<(text: string, action?: ToastAction) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
@@ -32,7 +32,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[70] flex flex-col items-center gap-2 px-4">
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[70] max-sm:bottom-20 flex flex-col items-center gap-2 px-4">
         {toasts.map((toast) => (
           <div key={toast.id} className="pointer-events-auto flex animate-pop items-center gap-3 rounded-control border border-code-line bg-code py-1.5 pl-4 pr-2 text-[14px] font-medium text-code-ink shadow-lg">
             <p className="py-1.5 pr-2">{toast.text}</p>
@@ -45,7 +45,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   toast.action?.run();
                 }}
               >
-                <Undo2 size={15} /> {toast.action.label}
+                {toast.action.icon ?? <Undo2 size={15} />} {toast.action.label}
               </button>
             ) : null}
           </div>

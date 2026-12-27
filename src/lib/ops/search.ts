@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { documents, files, runbooks, sheetRows, sheets, tasks } from "@/db/schema";
+import { documents, events, files, runbooks, sheetRows, sheets, tasks } from "@/db/schema";
 import { visibleTo } from "@/lib/knowledge/access";
 import type { SectionKey } from "@/lib/sections";
 import { like } from "@/lib/sql";
@@ -22,6 +22,7 @@ export async function searchEverything(q: string, { userId, open }: Asker): Prom
     ["documents", () => searchTexts("document")],
     ["notes", () => searchTexts("note")],
     ["tasks", async () => (await db.select({ id: tasks.id, ref: tasks.ref, title: tasks.title }).from(tasks).where(or(ilike(tasks.title, term), ilike(tasks.description, term), ilike(tasks.ref, term), ilike(tasks.externalRef, term))).orderBy(sql`(${tasks.title} ilike ${term}) desc`, desc(tasks.id)).limit(PER_KIND)).map((r) => ({ kind: "task", title: r.title, hint: r.ref, href: `/tasks?open=${r.id}` }))],
+    ["calendar", async () => (await db.select({ id: events.id, title: events.title }).from(events).where(and(visibleTo(events, userId), or(ilike(events.title, term), ilike(events.notes, term)))).orderBy(sql`(${events.title} ilike ${term}) desc`, desc(events.startsAt)).limit(PER_KIND)).map((r) => ({ kind: "event", title: r.title, hint: null, href: `/calendar?open=${r.id}` }))],
     ["sheets", async () => {
       // A table is found by its name or by what is written in its cells.
       const inCells = sql`exists (select 1 from ${sheetRows} where ${sheetRows.sheetId} = ${sheets}.id and exists (select 1 from jsonb_each_text(${sheetRows.cells}) cell where cell.value ilike ${term}))`;

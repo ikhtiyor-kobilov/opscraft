@@ -221,7 +221,7 @@ export const knowledge = {
   "set.tab.profile": ["Profil", "Profile", "Профиль"],
   "set.tab.appearance": ["Ko'rinish", "Appearance", "Внешний вид"],
   "set.tab.menu": ["Menyu", "Menu", "Меню"],
-  "set.tab.notifications": ["Telegram", "Telegram", "Telegram"],
+  "set.tab.notifications": ["Bildirishnomalar", "Notifications", "Уведомления"],
   "set.tab.security": ["Xavfsizlik", "Security", "Безопасность"],
   "set.appearanceHint": ["Tanlaganingiz darhol saqlanadi", "Saved as soon as you choose", "Сохраняется сразу"],
   "set.effects": ["Animatsiya", "Animation", "Анимация"],

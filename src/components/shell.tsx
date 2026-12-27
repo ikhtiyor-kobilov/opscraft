@@ -21,22 +21,28 @@ import {
   Sun,
   SunMoon,
   X,
+  Zap,
 } from "lucide-react";
+import { AlertWatcher } from "@/components/alert-watcher";
 import { ConsoleProvider, useConsole, type Abilities } from "@/components/console-context";
 import { useDismiss } from "@/components/hooks";
 import { I18nProvider, useI18n } from "@/components/i18n-provider";
 import { ToastProvider } from "@/components/form";
 import { Brand } from "@/components/logo";
+import { Overlay } from "@/components/overlay";
 import { PulseProvider, usePulse } from "@/components/pulse";
+import { QuickAdd, useQuickKinds } from "@/components/quick-add";
 import { SectionIcon } from "@/components/section-icon";
+import { KeyCaps, Keys, ShortcutHelp, ShortcutProvider, useKeys, useShortcuts } from "@/components/shortcuts";
 import { Time } from "@/components/time";
-import { Avatar, Kbd } from "@/components/ui";
+import { Avatar, Kbd, Segmented } from "@/components/ui";
 import { api } from "@/lib/client";
 import { LOCALES, LOCALE_META, type Locale } from "@/lib/dictionaries";
 import type { SessionUser } from "@/lib/auth";
 import type { Pulse } from "@/lib/ops/queries";
 import type { SearchHit } from "@/lib/ops/search";
 import { SECTION_GROUPS, menuSections, sectionFamily, type SectionGroup, type SectionKey } from "@/lib/sections";
+import type { ShortcutId } from "@/lib/shortcuts";
 import type { Density, Effects } from "@/lib/preferences";
 import { SIDEBAR_COOKIE, applyLook, applyTheme, type Theme } from "@/lib/theme";
 import { formatInZone } from "@/lib/time";
@@ -55,7 +61,7 @@ function useLook(effects: Effects, density: Density) {
 
 /* ------------------------------------------------------------ navigation */
 
-type NavItem = { href: string; label: string; icon: ReactNode; count?: number; family?: string[] };
+type NavItem = { href: string; label: string; icon: ReactNode; go?: ShortcutId; count?: number; family?: string[] };
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -70,12 +76,13 @@ function useNavigation(): { title: string; items: NavItem[] }[] {
       href: `/${key}`,
       label: t(`nav.${key}`),
       icon: <SectionIcon section={key} size={ICON} />,
+      go: `go.${key}` as const,
       count: counts[key],
       family: sectionFamily(key).map((member) => `/${member}`),
     })),
   }));
   return [
-    { title: "", items: [{ href: "/", label: t("nav.deck"), icon: <LayoutDashboard size={ICON} /> }] },
+    { title: "", items: [{ href: "/", label: t("nav.deck"), icon: <LayoutDashboard size={ICON} />, go: "go.deck" }] },
     ...groups.filter((group) => group.items.length > 0),
     // A person's own settings are in the menu behind their initials.
     ...(can.admin ? [{ title: t("nav.system"), items: [{ href: "/admin", label: t("nav.admin"), icon: <SlidersHorizontal size={ICON} /> }] }] : []),
@@ -100,9 +107,10 @@ function Sidebar({ compact, name, onNavigate }: { compact?: boolean; name: strin
                 const active = item.href === "/" ? pathname === "/" : (item.family ?? [item.href]).some((href) => under(pathname, href));
                 return (
                   <li key={item.href}>
-                    <Link href={item.href} onClick={onNavigate} data-active={active} aria-current={active ? "page" : undefined} title={compact ? item.label : undefined} className={cn("nav-item relative", compact && "justify-center px-0")}>
+                    <Link href={item.href} onClick={onNavigate} data-active={active} aria-current={active ? "page" : undefined} title={compact ? item.label : undefined} className={cn("nav-item group/nav relative", compact && "justify-center px-0")}>
                       {item.icon}
                       {compact ? <span className="sr-only">{item.label}</span> : <span className="flex-1 truncate">{item.label}</span>}
+                      {!compact && item.go ? <Keys id={item.go} className="hidden group-hover/nav:inline-flex group-focus-visible/nav:inline-flex" /> : null}
                       {item.count ? (
                         <span
                           className={cn(
@@ -145,12 +153,15 @@ function Crumb() {
   );
 }
 
-/** Everything a person can start from anywhere. Shared by the button and the palette. */
-function useCreate(): { href: string; label: string; section: SectionKey }[] {
+type Creatable = Exclude<SectionKey, "files">;
+
+/** Everything a person can start from anywhere. Shared by the button, the palette and the keys. */
+function useCreate(): { href: string; label: string; section: Creatable }[] {
   const { t } = useI18n();
   const { open, can } = useConsole();
-  const all: { section: SectionKey; can: boolean; href: string; label: string }[] = [
+  const all: { section: Creatable; can: boolean; href: string; label: string }[] = [
     { section: "tasks", can: can.task, href: "/tasks?new=1", label: t("tk.new") },
+    { section: "calendar", can: can.event, href: "/calendar?new=1", label: t("cal.new") },
     { section: "reminders", can: can.reminder, href: "/reminders?new=1", label: t("rem.new") },
     { section: "notes", can: can.note, href: "/notes?new=1", label: t("note.new") },
     { section: "documents", can: can.document, href: "/documents/new", label: t("doc.new") },
@@ -160,7 +171,7 @@ function useCreate(): { href: string; label: string; section: SectionKey }[] {
   return all.filter((item) => item.can && open.has(item.section));
 }
 
-function CreateMenu() {
+function CreateMenu({ onQuick }: { onQuick: (() => void) | null }) {
   const { t } = useI18n();
   const items = useCreate();
   const [open, setOpen] = useState(false);
@@ -172,10 +183,25 @@ function CreateMenu() {
         <Plus size={ICON} /> <span className="max-sm:sr-only">{t("common.create")}</span>
       </button>
       {open ? (
-        <div className="panel panel-solid absolute right-0 z-40 mt-2 w-64 animate-pop p-1.5">
+        <div className="panel panel-solid absolute right-0 z-40 mt-2 w-72 animate-pop p-1.5">
+          {onQuick ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onQuick();
+                }}
+                className="nav-item w-full text-ink!"
+              >
+                <Zap size={ICON} className="text-accent" /> <span className="flex-1 truncate text-left">{t("qa.title")}</span> <Keys id="quick" />
+              </button>
+              <div className="mx-2 my-1.5 border-t border-line" />
+            </>
+          ) : null}
           {items.map((item) => (
             <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className="nav-item">
-              <SectionIcon section={item.section} size={ICON} /> {item.label}
+              <SectionIcon section={item.section} size={ICON} /> <span className="flex-1 truncate">{item.label}</span> <Keys id={`new.${item.section}`} />
             </Link>
           ))}
         </div>
@@ -228,6 +254,7 @@ function Notifications() {
     } else setItems(null);
     setOpen(!open);
   };
+  useShortcuts({ notifications: toggle });
   const markAll = async () => {
     setItems((list) => list?.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })) ?? null);
     setCleared(pulse.unread);
@@ -287,33 +314,11 @@ function Notifications() {
   );
 }
 
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode; title: string }[]; onChange: (value: T) => void; label: string }) {
-  return (
-    <div role="group" aria-label={label} className="flex rounded-control border border-line-strong p-0.5">
-      {options.map((option) => (
-        <button key={option.value} type="button" aria-pressed={option.value === value} aria-label={option.title} title={option.title} onClick={() => onChange(option.value)} className={cn("flex h-8 flex-1 items-center justify-center rounded-tag px-2.5 text-[13px] font-medium transition-colors", option.value === value ? "bg-surface-2 text-ink ring-1 ring-line-strong" : "text-muted hover:text-ink")}>
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function UserMenu({ user, roleLabel, initialTheme }: { user: SessionUser; roleLabel: string; initialTheme: Theme }) {
+function UserMenu({ user, roleLabel, theme, onTheme }: { user: SessionUser; roleLabel: string; theme: Theme; onTheme: (theme: Theme) => void }) {
   const { t, locale, setLocale } = useI18n();
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState(initialTheme);
   const [leaving, setLeaving] = useState(false);
   const ref = useDismiss(useCallback(() => setOpen(false), []), open);
-
-  // The system may change its theme while the console is open.
-  useEffect(() => {
-    if (theme !== "auto") return;
-    const system = window.matchMedia("(prefers-color-scheme: light)");
-    const follow = () => applyTheme("auto");
-    system.addEventListener("change", follow);
-    return () => system.removeEventListener("change", follow);
-  }, [theme]);
 
   const logout = async () => {
     setLeaving(true);
@@ -336,10 +341,7 @@ function UserMenu({ user, roleLabel, initialTheme }: { user: SessionUser; roleLa
             <Segmented
               label={t("common.theme")}
               value={theme}
-              onChange={(next) => {
-                setTheme(next);
-                applyTheme(next);
-              }}
+              onChange={onTheme}
               options={[
                 { value: "auto", label: <SunMoon size={16} />, title: t("common.themeAuto") },
                 { value: "day", label: <Sun size={16} />, title: t("common.themeDay") },
@@ -364,41 +366,20 @@ function UserMenu({ user, roleLabel, initialTheme }: { user: SessionUser; roleLa
 
 /* --------------------------------------------------------------- palette */
 
-type Shortcut = { letter: string; href: string; section?: SectionKey };
-const SHORTCUTS: Shortcut[] = [
-  { letter: "D", href: "/" },
-  { letter: "T", href: "/tasks", section: "tasks" },
-  { letter: "E", href: "/reminders", section: "reminders" },
-  { letter: "R", href: "/runbooks", section: "runbooks" },
-  { letter: "H", href: "/documents", section: "documents" },
-  { letter: "N", href: "/notes", section: "notes" },
-  { letter: "J", href: "/sheets", section: "sheets" },
-  { letter: "F", href: "/files", section: "files" },
-];
+type PaletteRow = { key: string; kind: string; title: string; hint: string | null; href: string; go?: ShortcutId };
 
-/** Only the shortcuts that lead somewhere this person may go. */
-function useShortcuts() {
-  const { open } = useConsole();
-  return SHORTCUTS.filter(({ section }) => !section || open.has(section));
-}
-
-function Palette({ onClose }: { onClose: () => void }) {
+function Palette({ onClose, onQuick }: { onClose: () => void; /** Turns what was typed into a record instead of looking for it. */ onQuick: ((text: string) => void) | null }) {
   const { t } = useI18n();
   const router = useRouter();
   const { shown: openKeys } = useConsole();
   const sections = useNavigation();
-  const letters = new Map(useShortcuts().map(({ href, letter }) => [href, letter]));
+  const keys = useKeys();
   const create = useCreate();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; hits: SearchHit[] }>({ query: "", hits: [] });
   const [cursor, setCursor] = useState(0);
-  const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const text = query.trim();
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
 
   useEffect(() => {
     if (text.length < 2) return;
@@ -417,15 +398,16 @@ function Palette({ onClose }: { onClose: () => void }) {
     };
   }, [text]);
 
-  const named = (kind: string, items: { href: string; label: string }[]) =>
-    items.filter((item) => plain(item.label).includes(plain(text))).map((item) => ({ key: `${kind}${item.href}`, href: item.href, title: item.label, hint: null as string | null, kind }));
+  const named = (kind: string, items: { href: string; label: string; go?: ShortcutId }[]): PaletteRow[] =>
+    items.filter((item) => plain(item.label).includes(plain(text))).map((item) => ({ key: `${kind}${item.href}`, href: item.href, title: item.label, hint: null, kind, go: item.go }));
   const pages = [
-    ...named("page", [...sections.flatMap((section) => section.items), ...[...openKeys].filter((key) => sectionFamily(key)[0] !== key).map((key) => ({ href: `/${key}`, label: t(`nav.${key}`) }))]),
-    ...named("action", create),
+    ...named("page", [...sections.flatMap((section) => section.items), ...[...openKeys].filter((key) => sectionFamily(key)[0] !== key).map((key) => ({ href: `/${key}`, label: t(`nav.${key}`), go: `go.${key}` as const }))]),
+    ...named("action", create.map((item) => ({ ...item, go: `new.${item.section}` as const }))),
   ];
   // Results of the previous words stay visible while the next ones load, but Enter must not open one of them.
-  const hits = text.length >= 2 ? found.hits.map((hit, index) => ({ ...hit, key: `${hit.kind}-${index}` })) : [];
-  const rows = [...hits, ...pages];
+  const hits: PaletteRow[] = text.length >= 2 ? found.hits.map((hit, index) => ({ ...hit, key: `${hit.kind}-${index}` })) : [];
+  const quick: PaletteRow[] = onQuick && text.length >= 3 ? [{ key: "quick", kind: "quick", title: text, hint: null, href: "", go: "quick" }] : [];
+  const rows = [...hits, ...pages, ...quick];
   const searching = text.length >= 2 && found.query !== text;
   const active = Math.min(cursor, Math.max(rows.length - 1, 0));
 
@@ -433,19 +415,14 @@ function Palette({ onClose }: { onClose: () => void }) {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [active, rows.length]);
 
-  const go = (href: string) => {
+  const choose = (row: PaletteRow) => {
     onClose();
-    router.push(href);
+    if (row.kind === "quick") onQuick?.(text);
+    else router.push(row.href);
   };
 
   return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-      aria-label={t("common.search")}
-      className="panel panel-solid mx-auto mt-[12vh] w-[min(640px,calc(100vw-24px))] max-w-none animate-pop overflow-hidden p-0"
-    >
+    <Overlay label={t("common.search")} onClose={onClose}>
       <div className="flex items-center gap-3 border-b border-line px-4">
         {searching ? <Loader2 size={18} className="animate-spin text-muted" /> : <Search size={18} className="text-muted" />}
         <input
@@ -464,7 +441,7 @@ function Palette({ onClose }: { onClose: () => void }) {
               setCursor(Math.max(active - 1, 0));
             } else if (event.key === "Enter" && rows[active]) {
               event.preventDefault();
-              if (!searching) go(rows[active].href);
+              if (!searching || rows[active].kind === "quick") choose(rows[active]);
             }
           }}
           role="combobox"
@@ -479,15 +456,11 @@ function Palette({ onClose }: { onClose: () => void }) {
       <ul ref={list} id="palette-rows" role="listbox" aria-label={t("common.search")} className="max-h-[50vh] overflow-y-auto p-2">
         {rows.map((row, index) => (
           <li key={row.key} id={`palette-${index}`} role="option" aria-selected={index === active}>
-            <button type="button" tabIndex={-1} onMouseMove={() => setCursor(index)} onClick={() => go(row.href)} className={cn("flex w-full items-baseline gap-3 rounded-control px-3 py-2.5 text-left", index === active && "bg-accent text-accent-ink")}>
+            <button type="button" tabIndex={-1} onMouseMove={() => setCursor(index)} onClick={() => choose(row)} className={cn("flex w-full items-baseline gap-3 rounded-control px-3 py-2.5 text-left", index === active && "bg-accent text-accent-ink")}>
               <span className={cn("label w-20 shrink-0 truncate", index === active && "text-accent-ink")}>{t(`cmd.kind.${row.kind}`)}</span>
               <span className="min-w-0 flex-1 truncate text-[14px]">{row.title}</span>
               {row.hint ? <span className={cn("figure shrink-0 text-[12px]", index !== active && "text-muted")}>{row.hint}</span> : null}
-              {row.kind === "page" && letters.has(row.href) ? (
-                <span className="shrink-0 max-sm:hidden">
-                  <Kbd>Shift {letters.get(row.href)}</Kbd>
-                </span>
-              ) : null}
+              {row.go && keys(row.go) ? <KeyCaps keys={keys(row.go)!} /> : null}
             </button>
           </li>
         ))}
@@ -503,15 +476,42 @@ function Palette({ onClose }: { onClose: () => void }) {
         <span>
           <Kbd>Esc</Kbd> <span className="lowercase">{t("common.close")}</span>
         </span>
-        <span className="ml-auto">
-          <Kbd>?</Kbd> {t("cmd.help")}
+        <span className="ml-auto inline-flex items-center gap-1.5">
+          <Keys id="help" /> <span className="lowercase">{t("key.help")}</span>
         </span>
       </p>
-    </dialog>
+    </Overlay>
   );
 }
 
 /* ----------------------------------------------------------------- shell */
+
+/** What a thumb reaches on a phone: the places people go to all day, and a line to write into in the middle. */
+function BottomBar({ onQuick, onMenu }: { onQuick: (() => void) | null; onMenu: () => void }) {
+  const { t } = useI18n();
+  const pathname = usePathname();
+  const { open } = useConsole();
+  const link = (href: string, label: string, icon: ReactNode) => (
+    <Link href={href} aria-current={(href === "/" ? pathname === "/" : under(pathname, href)) ? "page" : undefined} className="bottom-item">
+      {icon} <span className="w-full truncate">{label}</span>
+    </Link>
+  );
+  return (
+    <nav aria-label={t("common.menu")} className="bottom-bar no-print">
+      {link("/", t("nav.deckShort"), <LayoutDashboard size={20} />)}
+      {open.has("tasks") ? link("/tasks", t("nav.tasks"), <SectionIcon section="tasks" size={20} />) : null}
+      {onQuick ? (
+        <button type="button" onClick={onQuick} aria-label={t("qa.title")} className="bottom-add">
+          <Plus size={24} />
+        </button>
+      ) : null}
+      {open.has("calendar") ? link("/calendar", t("nav.calendar"), <SectionIcon section="calendar" size={20} />) : null}
+      <button type="button" onClick={onMenu} className="bottom-item">
+        <Menu size={20} /> <span className="w-full truncate">{t("common.menu")}</span>
+      </button>
+    </nav>
+  );
+}
 
 /** The navigation of a phone. A real modal: Escape closes it and focus stays inside. */
 function Drawer({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
@@ -543,49 +543,63 @@ type ShellProps = {
   children: ReactNode;
 };
 
-function Frame({ user, roleLabel, theme, collapsed, effects, workspaceName, children }: ShellProps) {
+function Frame({ user, roleLabel, theme: initialTheme, collapsed, effects, workspaceName, children }: ShellProps) {
   const { t } = useI18n();
   useLook(effects, user.preferences.density);
-  const shortcuts = useShortcuts();
   const router = useRouter();
   const pathname = usePathname();
+  const create = useCreate();
+  const quickReady = useQuickKinds().length > 0;
   const [menu, setMenu] = useState<string | null>(null);
   const [compact, setCompact] = useState(collapsed);
   const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
+  /** The words the window opens with; null while it is closed. */
+  const [quick, setQuick] = useState<string | null>(null);
+  const [theme, setTheme] = useState(initialTheme);
   // Bound to the path it was opened on, so navigating closes it.
   const menuOpen = menu === pathname;
   const toggleCompact = () => {
     document.cookie = `${SIDEBAR_COOKIE}=${compact ? "full" : "compact"}; path=/; max-age=31536000; samesite=lax`;
     setCompact(!compact);
   };
+  const chooseTheme = (next: Theme) => {
+    setTheme(next);
+    applyTheme(next);
+  };
 
+  // The system may change its theme while the console is open.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // Physical keys, so the shortcuts also work on a Russian or Uzbek layout.
-      if ((event.metaKey || event.ctrlKey) && event.code === "KeyK") {
-        event.preventDefault();
-        setPalette(true);
-        return;
-      }
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable], dialog")) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "/" || event.key === "?") {
-        event.preventDefault();
-        setPalette(true);
-        return;
-      }
-      if (!event.shiftKey) return;
-      const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
-      const shortcut = shortcuts.find((candidate) => candidate.letter === letter);
-      if (shortcut) {
-        event.preventDefault();
-        router.push(shortcut.href);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router, shortcuts]);
+    if (theme !== "auto") return;
+    const system = window.matchMedia("(prefers-color-scheme: light)");
+    const follow = () => applyTheme("auto");
+    system.addEventListener("change", follow);
+    return () => system.removeEventListener("change", follow);
+  }, [theme]);
+
+  const startNew = (href: string) => {
+    const [path, query] = href.split("?");
+    // Already on that page: its filters and its date stay as they are.
+    if (query && path === pathname) {
+      const params = new URLSearchParams(window.location.search);
+      params.set("new", "1");
+      return router.push(`${path}?${params}`, { scroll: false });
+    }
+    router.push(href);
+  };
+  const { open } = useConsole();
+  useShortcuts({
+    search: () => setPalette(true),
+    find: () => setPalette(true),
+    help: () => setHelp(true),
+    ...(quickReady ? { quick: () => setQuick("") } : {}),
+    sidebar: toggleCompact,
+    theme: () => chooseTheme(document.documentElement.dataset.theme === "day" ? "night" : "day"),
+    "go.deck": () => router.push("/"),
+    "go.settings": () => router.push("/settings"),
+    ...Object.fromEntries([...open].map((key) => [`go.${key}`, () => router.push(`/${key}`)])),
+    ...Object.fromEntries(create.map((item) => [`new.${item.section}`, () => startNew(item.href)])),
+  });
 
   return (
     <div className="flex min-h-dvh">
@@ -609,7 +623,7 @@ function Frame({ user, roleLabel, theme, collapsed, effects, workspaceName, chil
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-canvas px-3 sm:px-6">
-          <button type="button" onClick={() => setMenu(pathname)} className="btn btn-ghost px-2.5 lg:hidden" aria-label={t("common.menu")}>
+          <button type="button" onClick={() => setMenu(pathname)} className="btn btn-ghost px-2.5 max-sm:hidden lg:hidden" aria-label={t("common.menu")}>
             <Menu size={ICON} />
           </button>
           <button type="button" onClick={toggleCompact} aria-pressed={compact} className="hidden rounded-control p-2 text-muted transition-colors hover:bg-surface-2 hover:text-ink lg:block" aria-label={t("common.toggleSidebar")}>
@@ -619,23 +633,24 @@ function Frame({ user, roleLabel, theme, collapsed, effects, workspaceName, chil
           <button type="button" onClick={() => setPalette(true)} aria-label={t("common.search")} className="btn btn-ghost gap-2.5 px-2.5 text-muted sm:ml-auto sm:w-64 sm:min-w-32 sm:shrink">
             <Search size={ICON} />
             <span className="hidden flex-1 text-left sm:inline">{t("common.search")}</span>
-            <span className="hidden sm:inline">
-              <Kbd>Ctrl K</Kbd>
-            </span>
+            <Keys id="search" className="max-sm:hidden" />
           </button>
           <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto sm:ml-3">
             <Clock />
-            <CreateMenu />
+            <CreateMenu onQuick={quickReady ? () => setQuick("") : null} />
             <Notifications />
-            <UserMenu user={user} roleLabel={roleLabel} initialTheme={theme} />
+            <UserMenu user={user} roleLabel={roleLabel} theme={theme} onTheme={chooseTheme} />
           </div>
         </header>
-        <main id="main" className="enter mx-auto w-full max-w-[1560px] flex-1 px-3 py-5 sm:px-6 sm:py-6">
+        <main id="main" className="enter mx-auto w-full max-w-[1560px] flex-1 px-3 py-5 max-sm:pb-24 sm:px-6 sm:py-6">
           {children}
         </main>
       </div>
 
-      {palette ? <Palette onClose={() => setPalette(false)} /> : null}
+      <BottomBar onQuick={quickReady ? () => setQuick("") : null} onMenu={() => setMenu(pathname)} />
+      {palette ? <Palette onClose={() => setPalette(false)} onQuick={quickReady ? setQuick : null} /> : null}
+      {quick !== null ? <QuickAdd initial={quick} me={user.id} onClose={() => setQuick(null)} /> : null}
+      {help ? <ShortcutHelp onClose={() => setHelp(false)} /> : null}
     </div>
   );
 }
@@ -648,7 +663,10 @@ export function AppShell({ locale, pulse, open, can, ...props }: AppShellProps) 
       <ToastProvider>
         <ConsoleProvider open={open} hidden={props.user.preferences.hidden} can={can}>
           <PulseProvider initial={pulse}>
-            <Frame {...props} />
+            <ShortcutProvider chosen={props.user.preferences.shortcuts}>
+              <AlertWatcher />
+              <Frame {...props} />
+            </ShortcutProvider>
           </PulseProvider>
         </ConsoleProvider>
       </ToastProvider>

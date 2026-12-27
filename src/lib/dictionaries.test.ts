@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { dictionaries, LOCALES, translate } from "@/lib/dictionaries";
 import { admin } from "@/lib/dictionary/admin";
+import { calendar } from "@/lib/dictionary/calendar";
 import { core } from "@/lib/dictionary/core";
 import { knowledge } from "@/lib/dictionary/knowledge";
 import { ops } from "@/lib/dictionary/ops";
@@ -66,7 +67,7 @@ describe("dictionary", () => {
   });
 
   it("defines each key in one place", () => {
-    const keys = [core, ops, work, knowledge, admin].flatMap((part) => Object.keys(part));
+    const keys = [core, ops, work, calendar, knowledge, admin].flatMap((part) => Object.keys(part));
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
   });
 

@@ -80,7 +80,8 @@ export function NewReminder({ telegramReady }: { telegramReady: boolean }) {
 
 type Reminder = Awaited<ReturnType<typeof listReminders>>["open"]["rows"][number];
 
-function EditReminder({ reminder, onDone }: { reminder: Reminder; onDone: () => void }) {
+/** Also used by the calendar, which knows less about a reminder than this page does. */
+export function EditReminder({ reminder, onDone }: { reminder: Pick<Reminder, "id" | "title" | "notes" | "dueAt" | "snoozedUntil">; onDone: () => void }) {
   const { t } = useI18n();
   const { run, pending, error } = useAction();
   const [form, setForm] = useState({ title: reminder.title, notes: reminder.notes ?? "", dueAt: new Date(reminder.snoozedUntil ?? reminder.dueAt).toISOString() as string | null });

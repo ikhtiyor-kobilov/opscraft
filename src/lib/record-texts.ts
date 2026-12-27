@@ -32,6 +32,11 @@ const TEXTS: Record<string, [uz: string, ru: string]> = {
   "deleted {a}: {b}": ["{a} vazifasini o'chirdi: {b}", "удаляет задачу {a}: {b}"],
   "moved task {a} to {b:tk.status.}": ["{a} vazifasi holatini o'zgartirdi: {b}", "меняет статус задачи {a}: {b}"],
 
+  // calendar
+  "created event “{a}”": ["kalendarga “{a}” voqeasini qo'shdi", "добавляет в календарь событие «{a}»"],
+  "updated event “{a}”": ["kalendardagi “{a}” voqeasini o'zgartirdi", "меняет событие «{a}» в календаре"],
+  "deleted event “{a}”": ["kalendardan “{a}” voqeasini o'chirdi", "удаляет событие «{a}» из календаря"],
+
   // runbooks
   "created runbook “{a}”": ["“{a}” runbookini yaratdi", "создаёт ранбук «{a}»"],
   "updated runbook “{a}” (v{b})": ["“{a}” runbookini yangiladi ({b}-nashr)", "обновляет ранбук «{a}» (версия {b})"],

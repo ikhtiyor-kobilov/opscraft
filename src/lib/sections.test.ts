@@ -20,12 +20,13 @@ describe("sections", () => {
 
   it("gives every section a line in the menu, and reminders one only without tasks", () => {
     const menu = (...closed: string[]) => menuSections(SECTION_KEYS, new Set(SECTION_KEYS.filter((key) => !closed.includes(key))));
-    expect(menu()).toEqual(["tasks", "runbooks", "documents", "notes", "sheets", "files"]);
-    expect(menu("tasks", "documents")).toEqual(["reminders", "runbooks", "notes", "sheets", "files"]);
+    expect(menu()).toEqual(["tasks", "calendar", "runbooks", "documents", "notes", "sheets", "files"]);
+    expect(menu("tasks", "documents")).toEqual(["calendar", "reminders", "runbooks", "notes", "sheets", "files"]);
   });
 
   it("knows which section an API path belongs to", () => {
     expect(sectionOfApi("/api/tasks/5")).toBe("tasks");
+    expect(sectionOfApi("/api/calendar/5")).toBe("calendar");
     expect(sectionOfApi("/api/runs/5")).toBe("runbooks");
     expect(sectionOfApi("/api/export/runbooks")).toBe("runbooks");
     expect(sectionOfApi("/api/sheets/3/rows")).toBe("sheets");
@@ -42,6 +43,8 @@ describe("sections", () => {
 describe("preferences", () => {
   it("survives values of another version", () => {
     expect(readPreferences(null)).toEqual(DEFAULT_PREFERENCES);
+    // Chosen before the calendar existed: what was switched off stays off.
+    expect(readPreferences({ telegram: { tasks: false, reminders: true } }).telegram).toEqual({ tasks: false, reminders: true, calendar: true });
     expect(readPreferences({ density: "compact", effects: "party", hidden: ["racks", "files"], startPage: "notes" })).toEqual({ ...DEFAULT_PREFERENCES, density: "compact", hidden: ["files"], startPage: "notes" });
   });
 });

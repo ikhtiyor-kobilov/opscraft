@@ -1,7 +1,7 @@
 import { and, count, desc, eq, ilike, inArray, isNull, ne, not, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { documents, files, reminders, runbooks, sheets, tasks, users } from "@/db/schema";
+import { documents, events, files, reminders, runbooks, sheets, tasks, users } from "@/db/schema";
 import type { SessionUser } from "@/lib/auth";
 import type { Visibility } from "@/lib/knowledge/options";
 import { paged, type Paged, type Slice } from "@/lib/paging";
@@ -14,7 +14,7 @@ import { like } from "@/lib/sql";
  * without their title and can be deleted but not read, so "private" keeps
  * meaning what it says.
  */
-export const CONTENT_KINDS = ["tasks", "notes", "documents", "sheets", "files", "runbooks", "reminders"] as const satisfies readonly SectionKey[];
+export const CONTENT_KINDS = ["tasks", "calendar", "notes", "documents", "sheets", "files", "runbooks", "reminders"] as const satisfies readonly SectionKey[];
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 export const MAX_BULK = 200;
 
@@ -39,6 +39,7 @@ const texts = { table: documents, id: documents.id, title: documents.title, owne
 
 const SOURCES: Record<ContentKind, Source> = {
   tasks: { table: tasks, id: tasks.id, title: tasks.title, detail: tasks.ref, owner: tasks.createdByName, changed: tasks.updatedAt, entity: "task", href: path("/tasks?open=", tasks.id) },
+  calendar: { table: events, id: events.id, title: events.title, detail: none, owner: events.ownerName, changed: events.updatedAt, entity: "event", href: path("/calendar?open=", events.id), personal: { ownerId: events.ownerId, visibility: events.visibility } },
   notes: { ...texts, detail: none, entity: "note", href: path("/notes/", documents.id), where: eq(documents.kind, "note") },
   documents: { ...texts, detail: documents.folder, entity: "document", href: path("/documents/", documents.id), where: ne(documents.kind, "note") },
   sheets: { table: sheets, id: sheets.id, title: sheets.title, detail: sheets.description, owner: sheets.ownerName, changed: sheets.updatedAt, entity: "sheet", href: path("/sheets/", sheets.id), personal: { ownerId: sheets.ownerId, visibility: sheets.visibility } },

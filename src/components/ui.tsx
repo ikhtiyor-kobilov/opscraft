@@ -109,3 +109,16 @@ export function Meter({ value, tone, label, className }: { value: number; tone?:
     </span>
   );
 }
+
+/** A few choices of which one is on. */
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode; title: string }[]; onChange: (value: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex rounded-control border border-line-strong p-0.5">
+      {options.map((option) => (
+        <button key={option.value} type="button" aria-pressed={option.value === value} aria-label={option.title} title={option.title} onClick={() => onChange(option.value)} className={cn("flex h-8 flex-1 items-center justify-center rounded-tag px-2.5 text-[13px] font-medium transition-colors", option.value === value ? "bg-surface-2 text-ink ring-1 ring-line-strong" : "text-muted hover:text-ink")}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}

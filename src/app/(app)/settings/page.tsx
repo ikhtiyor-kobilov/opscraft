@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
+import { DesktopAlerts } from "@/components/alert-watcher";
 import { ApiTokens } from "@/components/api-tokens";
 import { PasswordForm } from "@/components/password-form";
 import { Appearance, MenuChoice, TelegramKinds } from "@/components/preference-forms";
 import { ProfileForm, Sessions } from "@/components/profile-manager";
 import { ProfileTelegram } from "@/components/profile-telegram";
 import { ProfileTotp } from "@/components/profile-totp";
+import { ShortcutSettings } from "@/components/shortcut-settings";
 import { PageHeader, Panel, PanelHeader } from "@/components/ui";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -25,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("nav.settings") };
 }
 
-const TABS = ["profile", "appearance", "menu", "notifications", "security"] as const;
+const TABS = ["profile", "appearance", "menu", "shortcuts", "notifications", "security"] as const;
 
 /** What a person decides for themselves. What applies to everybody is in the control panel. */
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -54,8 +56,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <MenuChoice preferences={user.preferences} open={open} />
       </Panel>
     ),
+    shortcuts: () => (
+      <Panel as="section">
+        <PanelHeader title={t("key.help")} />
+        <ShortcutSettings preferences={user.preferences} />
+      </Panel>
+    ),
     notifications: async () => (
       <>
+        <Panel as="section">
+          <PanelHeader title={t("nt.desktop")} subtitle={t("nt.desktop.hint")} />
+          <DesktopAlerts />
+        </Panel>
         <Panel as="section">
           <PanelHeader title={t("pr.telegram")} subtitle={t("pr.telegramHint")} />
           <ProfileTelegram linked={Boolean(user.telegramChatId)} enabled={(await account())?.telegramEnabled ?? false} botConfigured={Boolean(settings.telegram.botToken)} />

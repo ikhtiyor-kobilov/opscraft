@@ -80,9 +80,9 @@ function client(bearer) {
 }
 
 const PAGES = [
-  "/", "/tasks", "/reminders", "/runbooks", "/runbooks?track=sre", "/runbooks/new", "/runbooks/new?template=k8s-crashloop",
+  "/", "/tasks", "/calendar", "/calendar?view=week", "/calendar?view=agenda&date=2026-02-28", "/reminders", "/runbooks", "/runbooks?track=sre", "/runbooks/new", "/runbooks/new?template=k8s-crashloop",
   "/notes", "/documents", "/documents/new", "/sheets", "/files",
-  "/settings", "/settings?tab=appearance", "/settings?tab=menu", "/settings?tab=notifications", "/settings?tab=security",
+  "/settings", "/settings?tab=appearance", "/settings?tab=menu", "/settings?tab=shortcuts", "/settings?tab=notifications", "/settings?tab=security",
   "/admin", "/admin/sections", "/admin/content", "/admin/content?kind=files", "/admin/team", "/admin/integrations", "/admin/integrations?tab=webhooks", "/admin/workspace", "/admin/activity",
 ];
 /** Sections that left the product in version 4. */
@@ -179,7 +179,29 @@ async function preferencesFlow(admin) {
   const changed = await admin.patch("/api/profile", { preferences: { density: "compact" } });
   check("a preference is kept with the account", changed.json?.profile?.preferences?.density === "compact", changed.json);
   check("an unknown preference value is refused", (await admin.patch("/api/profile", { preferences: { density: "tiny" } })).status === 422);
-  await admin.patch("/api/profile", { preferences: { density: before.density ?? "comfortable" } });
+  const keys = await admin.patch("/api/profile", { preferences: { shortcuts: { quick: "Mod+Shift+KeyY", help: null } } });
+  check("own shortcut keys are kept", keys.json?.profile?.preferences?.shortcuts?.quick === "Mod+Shift+KeyY" && keys.json.profile.preferences.shortcuts.help === null, keys.json);
+  check("a key the browser needs is refused", (await admin.patch("/api/profile", { preferences: { shortcuts: { quick: "Mod+KeyW" } } })).status === 422);
+  await admin.patch("/api/profile", { preferences: { density: before.density ?? "comfortable", shortcuts: before.shortcuts ?? {} } });
+}
+
+async function calendarFlow(admin) {
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const at = (offset, clock) => `${day(offset)}T${clock}:00.000Z`;
+  const made = await admin.post("/api/calendar", { title: `Smoke voqea ${stamp}`, kind: "maintenance", startsAt: at(2, "08:00"), endsAt: at(2, "09:30"), repeat: "daily" });
+  const event = made.json?.event;
+  if (!check("event is planned, private and with an alert", made.status === 201 && event?.visibility === "private" && event.nextAlertAt, made.json)) return;
+  const days = async () => (await admin.get(`/api/calendar?from=${day(1)}&to=${day(8)}`)).json?.events?.find((row) => row.id === event.id)?.occurrences ?? [];
+  const before = await days();
+  check("a series comes with every day it takes place", before.length === 7, before);
+  await admin.patch(`/api/calendar/${event.id}`, { skip: before[2]?.day });
+  check("one day can be left out", (await days()).length === 6 && !(await days()).some((next) => next.day === before[2]?.day));
+  const moved = await admin.patch(`/api/calendar/${event.id}`, { startsAt: at(2, "10:00"), endsAt: at(2, "11:00") });
+  check("moving it moves its alert", moved.json?.event?.nextAlertAt === at(2, "09:45"), moved.json);
+  check("an event cannot end before it starts", (await admin.patch(`/api/calendar/${event.id}`, { endsAt: at(1, "10:00") })).status === 422);
+  check("search finds the event", (await admin.get(`/api/search?q=${encodeURIComponent(`Smoke voqea ${stamp}`)}`)).json?.results?.some((hit) => hit.kind === "event"));
+  check("a link opens it", (await admin.get(`/calendar?open=${event.id}`)).text.includes(`Smoke voqea ${stamp}`));
+  check("event is removed", (await admin.remove(`/api/calendar/${event.id}`)).status === 200 && (await admin.get(`/api/calendar/${event.id}`)).status === 404);
 }
 
 async function runbookFlow(admin) {
@@ -289,6 +311,7 @@ async function people(admin) {
     ["create a task", "/api/tasks", { title: "viewer task" }],
     ["write a runbook", "/api/runbooks", { title: "viewer runbook", body: "- [ ] x", category: "QA" }],
     ["write a document", "/api/documents", { kind: "instruction", title: "viewer document", body: "x" }],
+    ["plan an event", "/api/calendar", { title: "viewer event", startsAt: inMinutes(60), endsAt: inMinutes(120) }],
     ["create a table", "/api/sheets", { title: "viewer table", columns: [{ id: "a", name: "A", type: "text" }] }],
   ]) check(`viewer cannot ${name}`, (await viewer.person.post(path, body)).status === 403);
   for (const path of ["/api/team", "/api/roles", "/api/settings"]) check(`operator cannot open ${path}`, (await operator.person.get(path)).status === 403);
@@ -309,6 +332,12 @@ async function scopes(admin, operator, viewer) {
   const shared = (await operator.person.post("/api/notes", { body: `Umumiy ${stamp}`, visibility: "team" })).json?.item;
   check("nobody else opens a private note, an administrator included", (await admin.get(`/api/notes/${secret?.id}`)).status === 404 && (await viewer.person.get(`/api/notes/${secret?.id}`)).status === 404);
   check("a shared one is read by the team, and not changed by a viewer", (await viewer.person.get(`/api/notes/${shared?.id}`)).status === 200 && (await viewer.person.patch(`/api/notes/${shared?.id}`, { body: "x" })).status === 403);
+
+  const own = (await operator.person.post("/api/calendar", { title: `Maxfiy voqea ${stamp}`, startsAt: inMinutes(60), endsAt: inMinutes(120) })).json?.event;
+  const common = (await operator.person.post("/api/calendar", { title: `Umumiy voqea ${stamp}`, startsAt: inMinutes(60), endsAt: inMinutes(120), visibility: "team", attendees: [viewer.id] })).json?.event;
+  const seen = (await viewer.person.get("/api/calendar")).json?.events?.map((row) => row.id) ?? [];
+  check("a private event is nobody else's, a shared one is on every calendar", seen.includes(common?.id) && !seen.includes(own?.id) && (await admin.get(`/api/calendar/${own?.id}`)).status === 404, seen);
+  check("only its owner or an editor takes a shared event away", (await viewer.person.remove(`/api/calendar/${common?.id}`)).status === 403 && (await admin.remove(`/api/calendar/${common?.id}`)).status === 200);
 
   const listed = (await admin.get("/api/admin/content?kind=notes")).json;
   const text = JSON.stringify(listed);
@@ -342,6 +371,7 @@ async function main() {
   await preferencesFlow(admin);
 
   await workFlow(admin);
+  await calendarFlow(admin);
   await runbookFlow(admin);
   await machineAccess(admin);
   if (full) await people(admin);

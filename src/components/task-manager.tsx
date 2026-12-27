@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Plus } from "lucide-react";
+import { cardKeys, useFollow } from "@/components/card-keys";
 import { ActionButton, DateTimeInput, ErrorNote, Field, IdSelect, Sheet, SheetForm, useAction } from "@/components/form";
 import { useNewForm } from "@/components/hooks";
 import { useI18n } from "@/components/i18n-provider";
@@ -18,9 +19,11 @@ import { cn } from "@/lib/utils";
 
 type Member = { id: number; name: string };
 
+/** The lamp over a column. The name beside it says the same in words. */
+const LAMP: Record<TaskRow["status"], string> = { todo: "bg-line-strong", in_progress: "bg-caution", blocked: "bg-alarm", done: "bg-safe" };
 const PRIORITY: Record<string, string> = { p1: "bg-fire/15 text-danger", p2: "bg-alarm/15 text-hot", p3: "bg-surface-2 text-ink", p4: "bg-surface-2 text-muted" };
 
-function TaskForm({ task, members, readOnly, onDone }: { task: TaskRow | null; members: Member[]; readOnly?: boolean; onDone: () => void }) {
+export function TaskForm({ task, members, readOnly, onDone }: { task: TaskRow | null; members: Member[]; readOnly?: boolean; onDone: () => void }) {
   const { t } = useI18n();
   const { run, pending, error } = useAction();
   const [form, setForm] = useState({
@@ -161,6 +164,15 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
     const ok = await run(`/api/tasks/${id}`, { method: "PATCH", body: { status } }, { toast: t("tk.moved", { ref, status: t(`tk.status.${status}`) }), undo: { status: before } });
     if (!ok) setMoved(({ [id]: _failed, ...rest }) => rest);
   };
+  const follow = useFollow();
+  /** Shift and an arrow: the card goes to the next column and keeps the focus. */
+  const nudge = (task: TaskRow, step: number) => {
+    const next = TASK_STATUSES[TASK_STATUSES.indexOf(statusOf(task)) + step];
+    if (!next) return;
+    follow(`task-${task.id}`);
+    setColumn(next);
+    void move(task, next);
+  };
   const drop = (status: TaskRow["status"]) => {
     const task = tasks.find((candidate) => candidate.id === dragging);
     setOver(null);
@@ -208,8 +220,8 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
               }}
               className={cn("rounded-panel border border-line bg-canvas-2/60 p-2 max-md:border-0 max-md:bg-transparent max-md:p-0", over === status && "border-accent bg-accent/10", column !== status && "max-md:hidden")}
             >
-              <h2 className="flex items-baseline max-md:sr-only justify-between px-2 pb-2 pt-1 text-[14px]">
-                {t(`tk.status.${status}`)} <span className="figure text-[14px] text-muted">{cards.length + hidden}</span>
+              <h2 className="flex items-center gap-2 px-2 pb-2 pt-1 text-[14px] max-md:sr-only">
+                <span className={cn("lamp", LAMP[status])} /> {t(`tk.status.${status}`)} <span className="figure ml-auto text-[14px] text-muted">{cards.length + hidden}</span>
               </h2>
               {cards.length === 0 && !hidden ? <p className="px-2 py-3 text-[14px] text-muted">{t("tk.noneHere")}</p> : null}
               <ul className={cn("space-y-2", cards.length > 0 && "min-h-16")}>
@@ -222,7 +234,7 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
                         event.dataTransfer.effectAllowed = "move";
                         setDragging(task.id);
                       }} onDragEnd={() => setDragging(null)} className={cn("panel", dragging === task.id && "opacity-40", canManage && "cursor-grab")}>
-                      <button type="button" onClick={() => setSelected(task.id)} className="block w-full px-3 py-2.5 text-left hover:bg-surface-2">
+                      <button type="button" data-card={`task-${task.id}`} onKeyDown={(event) => cardKeys(event, canManage ? (x) => x && nudge(task, x) : null)} onClick={() => setSelected(task.id)} className="block w-full px-3 py-2.5 text-left hover:bg-surface-2">
                         <span className={cn("flex min-h-6 items-center gap-2 text-[13px] text-muted", canManage && "pr-8")}>
                           <span className={cn("figure rounded-tag px-1.5 text-[12px]", PRIORITY[task.priority])}>{task.priority.toUpperCase()}</span>
                           <span className="figure text-[12px]">{task.ref}</span>

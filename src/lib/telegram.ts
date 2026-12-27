@@ -171,7 +171,7 @@ export const sayIn = (locale: string | null | undefined): Say => {
 };
 
 /** What each kind of message is about; a closed section sends nothing either. */
-const KIND_SECTION = { tasks: "tasks", reminders: "reminders" } as const satisfies Record<TelegramKind, SectionKey>;
+const KIND_SECTION = { tasks: "tasks", reminders: "reminders", calendar: "calendar" } as const satisfies Record<TelegramKind, SectionKey>;
 
 type Reader = Pick<User, "role" | "telegramChatId" | "telegramEnabled" | "preferences">;
 
@@ -196,6 +196,10 @@ const lines = (...parts: (string | false | null | undefined)[]) => parts.filter(
 
 export function reminderMessage(say: Say, input: { title: string; notes?: string | null; dueAt: Date; timeZone: string; url: string }) {
   return lines(`<b>${escapeHtml(input.title)}</b>`, say("tg.reminderDue", { time: formatInZone(input.dueAt, input.timeZone) }), input.notes && escapeHtml(input.notes), escapeHtml(input.url));
+}
+
+export function eventMessage(say: Say, input: { title: string; time: string; notes?: string | null; url: string }) {
+  return lines(`<b>${escapeHtml(input.title)}</b>`, say("tg.eventAt", { time: input.time }), input.notes && escapeHtml(input.notes.slice(0, 1000)), escapeHtml(input.url));
 }
 
 export function taskMessage(say: Say, input: { headline: string; title: string; dueAt: Date | null; timeZone: string; url: string }) {

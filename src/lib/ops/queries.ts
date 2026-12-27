@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, ilike, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { apiTokens, documents, notifications, reminders, runbooks, runs, sheets, tasks, users } from "@/db/schema";
+import { apiTokens, documents, events, notifications, reminders, runbooks, runs, sheets, tasks, users } from "@/db/schema";
 import { visibleTo } from "@/lib/knowledge/access";
 import { TASK_STATUSES } from "@/lib/ops/options";
 import { PAGE_SIZE, paged, type Slice } from "@/lib/paging";
@@ -10,7 +10,7 @@ import { like } from "@/lib/sql";
 
 /* ---------------------------------------------------------------- tasks */
 
-type TaskFilter = { q?: string; kind?: string; assignee?: string; id?: number; status?: TaskStatus };
+type TaskFilter = { /** Due at or after the first instant and before the second. */ due?: [Date, Date]; /** Open work without a deadline that this person could plan: their own and nobody's. */ unplannedFor?: number; q?: string; kind?: string; assignee?: string; id?: number; status?: TaskStatus };
 type TaskStatus = (typeof TASK_STATUSES)[number];
 
 function taskFilters(filter: TaskFilter): SQL | undefined {
@@ -19,6 +19,8 @@ function taskFilters(filter: TaskFilter): SQL | undefined {
   if (filter.kind && filter.kind !== "all") filters.push(eq(tasks.kind, filter.kind));
   if (filter.assignee === "none") filters.push(isNull(tasks.assigneeId));
   else if (filter.assignee && Number.isInteger(Number(filter.assignee))) filters.push(eq(tasks.assigneeId, Number(filter.assignee)));
+  if (filter.due) filters.push(gte(tasks.dueAt, filter.due[0]), lt(tasks.dueAt, filter.due[1]));
+  if (filter.unplannedFor) filters.push(isNull(tasks.dueAt), ne(tasks.status, "done"), or(eq(tasks.assigneeId, filter.unplannedFor), isNull(tasks.assigneeId))!);
   if (filter.id) filters.push(eq(tasks.id, filter.id));
   if (filter.status) filters.push(eq(tasks.status, filter.status));
   return and(...filters);
@@ -158,6 +160,7 @@ export async function getPulse(userId: number, open: ReadonlySet<SectionKey>) {
         (select concat(count(*), max(updated_at)) from runbooks),
         (select concat(count(*), max(updated_at)) from documents where visibility = 'team' or owner_id = ${userId}),
         (select concat(count(*), max(updated_at)) from sheets where visibility = 'team' or owner_id = ${userId}),
+        (select concat(count(*), max(updated_at)) from ${events} where visibility = 'team' or owner_id = ${userId}),
         (select concat(count(*), max(id)) from files where listed),
         (select md5(string_agg(concat_ws(' ', id, title, notes, due_at, notified_at, done_at, snoozed_until), '|' order by id)) from reminders where user_id = ${userId}),
         (select concat(count(*), max(completed_at), string_agg(steps::text, '' order by id)) from runs where status = 'running' or completed_at > now() - interval '1 hour')

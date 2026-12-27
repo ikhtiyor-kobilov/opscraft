@@ -161,3 +161,39 @@ export function startOfLocalDay(date: Date, timeZone: string, offsetDays = 0): D
 export function timeZones(current: string): string[] {
   return [...new Set(["UTC", current, ...Intl.supportedValuesOf("timeZone")])];
 }
+
+/* Names of months and days, written out for the same reason as above. */
+const MONTHS: Record<string, string[]> = {
+  uz: ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"],
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  ru: ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"],
+};
+/** Russian says "27 декабря", not "27 декабрь". */
+const RU_OF_MONTH = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const LONG_WEEKDAYS: Record<string, string[]> = {
+  uz: ["yakshanba", "dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba"],
+  en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  ru: ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"],
+};
+
+/** Monday first. */
+export const weekdayNames = (locale: string) => [1, 2, 3, 4, 5, 6, 0].map((index) => (WEEKDAYS[locale] ?? WEEKDAYS.en)![index]!);
+
+/** "2026-12-27" → "Dekabr 2026". */
+export const formatMonth = (day: string, locale: string) => `${(MONTHS[locale] ?? MONTHS.en)![Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
+
+/** Two days as people say them: "21–27-dekabr 2026", "28-dekabr – 3-yanvar 2027". */
+export function formatDays(from: string, to: string, locale: string): string {
+  const end = `${formatDay(to, locale, false)} ${to.slice(0, 4)}`;
+  return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${end}` : `${formatDay(from, locale, false)} – ${end}`;
+}
+
+/** "2026-12-27" → "27-dekabr, yakshanba". */
+export function formatDay(day: string, locale: string, withWeekday = true): string {
+  const month = Number(day.slice(5, 7)) - 1;
+  const date = Number(day.slice(8, 10));
+  const name = (LONG_WEEKDAYS[locale] ?? LONG_WEEKDAYS.en)![new Date(`${day}T00:00:00Z`).getUTCDay()]!;
+  if (locale === "uz") return `${date}-${MONTHS.uz![month]!.toLowerCase()}${withWeekday ? `, ${name}` : ""}`;
+  const text = locale === "ru" ? `${date} ${RU_OF_MONTH[month]}` : `${date} ${MONTHS.en![month]}`;
+  return withWeekday ? `${name}, ${text}` : text;
+}

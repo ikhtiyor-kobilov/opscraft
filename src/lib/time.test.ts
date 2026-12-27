@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultTimeZone, formatInZone, formatRelative, isValidTimeZone, localInputToIso, startOfLocalDay, toLocalInput, zonedToUtc } from "@/lib/time";
+import { defaultTimeZone, formatDay, formatDays, formatInZone, formatRelative, isValidTimeZone, localInputToIso, startOfLocalDay, toLocalInput, zonedToUtc } from "@/lib/time";
 
 describe("time zones", () => {
   it("validates IANA names", () => {
@@ -43,5 +43,11 @@ describe("time zones", () => {
     expect(formatRelative("2026-05-01T12:00:00Z", "ru", now)).toBe("через 2 ч");
     expect(formatRelative("2026-05-03T09:30:00Z", "uz", now)).toBe("2 kundan keyin");
     expect(formatRelative("2026-05-01T09:59:50Z", "en", now)).toBe("just now");
+  });
+
+  it("writes days the way each language does", () => {
+    expect(["uz", "en", "ru"].map((locale) => formatDay("2026-12-27", locale))).toEqual(["27-dekabr, yakshanba", "Sunday, 27 December", "воскресенье, 27 декабря"]);
+    expect(formatDays("2026-12-21", "2026-12-27", "uz")).toBe("21–27-dekabr 2026");
+    expect(formatDays("2026-12-28", "2027-01-03", "ru")).toBe("28 декабря – 3 января 2027");
   });
 });

@@ -6,7 +6,7 @@ import type { RoleKey } from "@/lib/rbac";
  * and the bot. Switching a section off hides it, it never deletes anything.
  */
 export const SECTION_GROUPS = {
-  work: ["tasks", "reminders"],
+  work: ["tasks", "calendar", "reminders"],
   knowledge: ["runbooks", "documents", "notes", "sheets", "files"],
 } as const;
 
@@ -66,6 +66,7 @@ export function sectionFamily(key: SectionKey): SectionKey[] {
 
 const API_SECTIONS: Record<string, SectionKey> = {
   tasks: "tasks",
+  calendar: "calendar",
   notes: "notes",
   reminders: "reminders",
   runbooks: "runbooks",

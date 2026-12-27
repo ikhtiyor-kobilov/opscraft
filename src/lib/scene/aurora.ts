@@ -272,12 +272,10 @@ export function mountAurora(canvas: HTMLCanvasElement, { theme, still, edge, lig
     frame = requestAnimationFrame(loop);
     const delta = last ? now - last : 16;
     last = now;
-    // A tab that was hidden comes back with one huge gap; that is not slowness.
-    if (delta < 250) {
-      slow += delta;
-      counted += 1;
-    }
-    if (counted === 90) {
+    // Coming back from sleep is one huge gap, not slowness, so a single frame never counts for more than this.
+    slow += Math.min(delta, 250);
+    counted += 1;
+    if (counted === 90 || slow > 3000) {
       // Too heavy for this machine: fewer pixels first, a still picture as the last step.
       if (slow / counted > FRAME_BUDGET_MS) {
         if (ratio > 0.5) {
@@ -294,7 +292,8 @@ export function mountAurora(canvas: HTMLCanvasElement, { theme, still, edge, lig
     clock += Math.min(delta, 60) / 1000;
     look.x += (aim.x - look.x) * 0.03;
     look.y += (aim.y - look.y) * 0.03;
-    if (now - drawn < REDRAW_MS) return;
+    // Behind an open window nobody looks at it, and every new picture there costs the window its speed.
+    if (now - drawn < REDRAW_MS || document.querySelector("dialog[open]")) return;
     drawn = now;
     draw();
   };

@@ -2,6 +2,8 @@
 export const core = {
   "nav.knowledge": ["Bilim bazasi", "Knowledge", "База знаний"],
   "nav.deck": ["Umumiy ko'rinish", "Overview", "Обзор"],
+  // The bar at the bottom of a phone has room for one word.
+  "nav.deckShort": ["Asosiy", "Overview", "Обзор"],
   "nav.tasks": ["Vazifalar", "Tasks", "Задачи"],
   "nav.reminders": ["Eslatmalar", "Reminders", "Напоминания"],
   "nav.runbooks": ["Runbooklar", "Runbooks", "Ранбуки"],
@@ -65,13 +67,12 @@ export const core = {
   "nt.title": ["Bildirishnomalar", "Notifications", "Уведомления"],
   "nt.markAllRead": ["Hammasi o'qildi", "Mark all as read", "Прочитать все"],
   "nt.failed": ["Bildirishnomalarni yuklab bo'lmadi. Oynani yopib, qayta oching.", "Notifications could not be loaded. Close this and open it again.", "Не удалось загрузить уведомления. Закройте окно и откройте снова."],
-  "nt.emptyDesc": ["Sizga biriktirilgan vazifalar va vaqti kelgan eslatmalar shu yerga tushadi.", "Tasks given to you and reminders that are due land here.", "Сюда приходят назначенные вам задачи и сработавшие напоминания."],
+  "nt.emptyDesc": ["Sizga biriktirilgan vazifalar, vaqti kelgan eslatma va voqealar shu yerga tushadi.", "Tasks given to you, reminders that are due and events about to start land here.", "Сюда приходят назначенные вам задачи, сработавшие напоминания и скорые события."],
 
   "cmd.placeholder": ["Vazifa, qayd, hujjat, jadval, runbook…", "Task, note, document, table, runbook…", "Задача, заметка, документ, таблица, ранбук…"],
   "cmd.noMatch": ["“{{query}}” bo'yicha hech narsa topilmadi.", "Nothing found for “{{query}}”.", "По запросу «{{query}}» ничего не найдено."],
   "cmd.move": ["tanlash", "choose", "выбрать"],
   "cmd.open": ["ochish", "open", "открыть"],
-  "cmd.help": ["shu oynani ochadi", "opens this window", "открывает это окно"],
   "cmd.kind.page": ["Sahifa", "Page", "Страница"],
   "cmd.kind.action": ["Amal", "Action", "Действие"],
   "cmd.kind.runbook": ["Runbook", "Runbook", "Ранбук"],

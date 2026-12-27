@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Where a new record of each kind is made. */
-const CREATE: Record<ContentKind, string> = { tasks: "/tasks", notes: "/notes", documents: "/documents/new", sheets: "/sheets", files: "/files", runbooks: "/runbooks/new", reminders: "/reminders" };
+const CREATE: Record<ContentKind, string> = { tasks: "/tasks", calendar: "/calendar", notes: "/notes", documents: "/documents/new", sheets: "/sheets", files: "/files", runbooks: "/runbooks/new", reminders: "/reminders" };
 
 export default async function ContentPage({ searchParams }: { searchParams: Promise<{ kind?: string; q?: string; page?: string }> }) {
   const [{ t }, params, user] = await Promise.all([getI18n(), searchParams, requireUser()]);

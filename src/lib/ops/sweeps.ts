@@ -2,6 +2,7 @@ import { lt } from "drizzle-orm";
 import { db } from "@/db";
 import { loginChallenges, rateLimits } from "@/db/schema";
 import { createLogger, serializeError } from "@/lib/logger";
+import { sweepEventAlerts } from "@/lib/ops/calendar";
 import { sweepOverdueTasks } from "@/lib/ops/tasks";
 
 const log = createLogger("sweeps");
@@ -9,6 +10,7 @@ let running = false;
 
 const JOBS: [string, () => Promise<unknown>][] = [
   ["tell people about overdue tasks", () => sweepOverdueTasks()],
+  ["tell people what is about to start", () => sweepEventAlerts()],
   ["prune login state", async () => {
     const now = new Date();
     await db.delete(rateLimits).where(lt(rateLimits.resetAt, now));

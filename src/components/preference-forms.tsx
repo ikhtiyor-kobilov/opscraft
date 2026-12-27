@@ -12,7 +12,7 @@ import { applyLook, applyTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 /** Saves one preference at a time, as soon as it is chosen. */
-function usePreference(initial: Preferences) {
+export function usePreference(initial: Preferences) {
   const { t } = useI18n();
   const { run, pending, error } = useAction();
   const [value, setValue] = useState(initial);

@@ -7,7 +7,7 @@ import { formatInZone, formatRelative, type TimeStyle } from "@/lib/time";
 type Value = Date | string | null | undefined;
 
 /** Re-renders on an interval so relative times stay true on a screen nobody touches. */
-function useTick(ms: number, active = true) {
+export function useTick(ms: number, active = true) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;

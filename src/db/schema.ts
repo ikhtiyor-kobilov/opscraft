@@ -1,3 +1,4 @@
+import type { EventKind, Repeat } from "@/lib/calendar";
 import type { SheetCells, SheetColumn } from "@/lib/knowledge/sheets";
 import type { DocumentKind, Visibility } from "@/lib/knowledge/options";
 import type { Track } from "@/lib/ops/options";
@@ -312,6 +313,40 @@ export const reminders = pgTable(
   (table) => [index("reminders_due_idx").on(table.dueAt, table.notifiedAt)],
 );
 
+/* -------------------------------------------------------------- calendar */
+
+/** What is planned: maintenance, a release, a duty shift, a meeting. A series is one row; its days are worked out in `lib/calendar.ts`. */
+export const events = pgTable(
+  "events",
+  {
+    id: serial("id").primaryKey(),
+    title: text("title").notNull(),
+    notes: text("notes"),
+    kind: text("kind").$type<EventKind>().notNull().default("other"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    // Exclusive. An all-day event runs from midnight to midnight in `timezone`.
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    // Where it was planned, so a weekly 09:00 stays 09:00 there.
+    timezone: text("timezone").notNull().default("UTC"),
+    repeat: text("repeat").$type<Repeat>().notNull().default("none"),
+    // The last day of a series, and the days left out of it: "2026-05-01".
+    repeatUntil: text("repeat_until"),
+    skipped: text("skipped").array().notNull().default([]),
+    alertMinutes: integer("alert_minutes"),
+    // Worked out on every change of the time. The sweep looks at nothing else.
+    nextAlertAt: timestamp("next_alert_at", { withTimezone: true }),
+    // Told about it together with the owner. Ids of people who have left are harmless.
+    attendees: integer("attendees").array().notNull().default([]),
+    visibility: text("visibility").$type<Visibility>().notNull().default("private"),
+    ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
+    ownerName: text("owner_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("events_starts_idx").on(table.startsAt), index("events_alert_idx").on(table.nextAlertAt)],
+);
+
 /* -------------------------------------------------------------- webhooks */
 
 export const webhooks = pgTable(
@@ -492,6 +527,7 @@ export type User = typeof users.$inferSelect;
 export type Runbook = typeof runbooks.$inferSelect;
 export type Webhook = typeof webhooks.$inferSelect;
 export type Reminder = typeof reminders.$inferSelect;
+export type CalendarEvent = typeof events.$inferSelect;
 export type Role = typeof roles.$inferSelect;
 export type Permission = typeof permissions.$inferSelect;
 export type Run = typeof runs.$inferSelect;

@@ -1,8 +1,9 @@
-import { AlarmClock, BookOpen, FileText, FolderOpen, KanbanSquare, NotebookPen, Table2, type LucideIcon } from "lucide-react";
+import { AlarmClock, BookOpen, CalendarDays, FileText, FolderOpen, KanbanSquare, NotebookPen, Table2, type LucideIcon } from "lucide-react";
 import type { SectionKey } from "@/lib/sections";
 
 const ICONS: Record<SectionKey, LucideIcon> = {
   tasks: KanbanSquare,
+  calendar: CalendarDays,
   notes: NotebookPen,
   reminders: AlarmClock,
   runbooks: BookOpen,

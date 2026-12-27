@@ -1,7 +1,7 @@
 # OpsCraft
 
-A workspace for DevOps, SRE and system administrators: tasks and reminders, runbooks and instructions,
-documents, notes, tables filled in like Excel, pictures and files. Self-hosted, one container plus
+A workspace for DevOps, SRE and system administrators: a calendar with alerts, tasks and reminders,
+runbooks and instructions, documents, notes, tables filled in like Excel, pictures and files. Self-hosted, one container plus
 Postgres, no telemetry. The interface is in Uzbek, English and Russian.
 
 ![Sign-in page under the aurora](docs/screenshots/login.webp)
@@ -12,7 +12,9 @@ Postgres, no telemetry. The interface is in Uzbek, English and Russian.
 | | |
 | --- | --- |
 | ![Overview](docs/screenshots/overview.webp) | ![The same in the light theme](docs/screenshots/overview-light.webp) |
-| **Overview.** Your tasks and reminders, finished from here, and urgent work nobody has taken | **Light theme.** Or follow the system |
+| **Overview.** Today at a glance, tasks and reminders finished from here, and urgent work nobody has taken | **Light theme.** Or follow the system |
+| ![Month in the calendar](docs/screenshots/calendar.webp) | ![Week in the calendar](docs/screenshots/calendar-week.webp) |
+| **Calendar.** Maintenance windows, on-call, releases and deadlines on one page | **Week.** Drag to plan, against the sky of the hour |
 | ![Task board](docs/screenshots/tasks.webp) | ![A runbook being carried out](docs/screenshots/runbook.webp) |
 | **Tasks.** Priorities, deadlines, an assignee | **Runbooks.** Steps become a checklist with a record |
 | ![Documents](docs/screenshots/documents.webp) | ![A table](docs/screenshots/table.webp) |
@@ -32,6 +34,7 @@ Postgres, no telemetry. The interface is in Uzbek, English and Russian.
 | Section | What it does |
 | --- | --- |
 | **Tasks** | A board with priorities, deadlines and an assignee. A card is moved with the mouse, the keyboard or a finger. Personal **reminders** are a tab of it |
+| **Calendar** | Events that repeat, invite people and tell them in time, next to task deadlines and reminders. Month, week and agenda; anything is moved by dragging or with the keyboard |
 | **Runbooks** | Markdown with versions and templates. Every `- [ ] step` becomes a checklist that records who did what and when |
 | **Documents** | Guides in folders, with versions that can be brought back and a print view |
 | **Notes** | Quick notes with pictures, private or shared with the team |
@@ -41,11 +44,29 @@ Postgres, no telemetry. The interface is in Uzbek, English and Russian.
 **Any section can be switched off**, for everybody or for single roles, under *Control panel,
 Sections*. Nothing is deleted: switch it on again and everything is where it was.
 
+## Without the mouse
+
+`Q` opens quick add from any page. One line is enough, in Uzbek, English or Russian: *Renew the
+certificate tomorrow 15:00 !p2* becomes a task with a deadline and a priority, *Database upgrade friday
+22:00-23:30* an event.
+
+| Keys | |
+| --- | --- |
+| `Q` | Quick add |
+| `Ctrl` `K` or `/` | Search, go anywhere |
+| a letter, such as `T`, `C`, `N` | Something new: a task, an event, a note |
+| `Shift` and the same letter | Open that section |
+| arrows, `Shift` and arrows | From card to card, and take the card along |
+| `?` | All of them |
+
+Everybody can give any of these another key, or none, under *My settings, Shortcuts*. They work the
+same on a Latin and a Cyrillic layout.
+
 ## Two places for settings
 
 | | *Control panel* (administrators) | *My settings* (everybody) |
 | --- | --- | --- |
-| What | Sections, all records, people and roles, integrations, workspace defaults, audit trail | Profile, look and density, own menu, start page, Telegram, password and two-step sign-in |
+| What | Sections, all records, people and roles, integrations, workspace defaults, audit trail | Profile, look and density, own menu, start page, shortcut keys, Telegram, password and two-step sign-in |
 | For whom | The whole workspace | Only you |
 
 Administrators can list and delete every record from *Control panel, Records*, and hand notes,
@@ -98,11 +119,15 @@ If `OPSCRAFT_ADMIN_PASSWORD` is not set, a random password is printed once in th
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
 2. *Control panel, Integrations*: paste the token.
-3. Everybody links their own account under *My settings, Telegram* and picks what they want to hear about.
+3. Everybody links their own account under *My settings, Notifications* and picks what they want to hear about.
 
 A task arrives with a button to mark it done, and a line sent to the bot can be saved as a task or a note.
 No public address is needed: the console asks Telegram for updates itself. The bot answers only linked accounts, and only in
 private chats.
+
+Events in the calendar are announced the same way, and in the console: 15 minutes before the start
+unless the event says otherwise. *My settings, Notifications* also turns on notifications of the
+desktop, which browsers allow only over HTTPS.
 
 ## Scripting
 
@@ -113,10 +138,11 @@ or only the reading half of them.
 curl -H "authorization: Bearer odk_…" https://ops.example.com/api/tasks
 ```
 
-Every section is backed by a JSON endpoint of the same name under `/api`: `tasks`, `notes`,
-`reminders`, `runbooks`, `documents`, `sheets`, `files` and `search`. `GET` lists, `POST` creates, `PATCH` and
+Every section is backed by a JSON endpoint of the same name under `/api`: `tasks`, `calendar`,
+`notes`, `reminders`, `runbooks`, `documents`, `sheets`, `files` and `search`. `GET` lists, `POST` creates, `PATCH` and
 `DELETE` work on `/api/<name>/<id>`. A list comes 300 records at a time together with `total` and `pages`;
-`?page=2` gives the next part. Rows of a table are under `/api/sheets/<id>/rows`. Errors are `{ "error": "…" }` with a matching status code.
+`?page=2` gives the next part. `GET /api/calendar?from=2026-05-01&to=2026-05-31` lists events with every
+time they take place. Rows of a table are under `/api/sheets/<id>/rows`. Errors are `{ "error": "…" }` with a matching status code.
 Also:
 
 | Endpoint | Purpose |

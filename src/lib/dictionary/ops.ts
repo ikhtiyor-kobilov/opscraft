@@ -1,5 +1,13 @@
 /** The daily work: overview, tasks and reminders. */
 export const ops = {
+  "deck.hello": ["Salom, {{name}}", "Hello, {{name}}", "Здравствуйте, {{name}}"],
+  "deck.hello.morning": ["Xayrli tong, {{name}}", "Good morning, {{name}}", "Доброе утро, {{name}}"],
+  "deck.hello.day": ["Xayrli kun, {{name}}", "Good afternoon, {{name}}", "Добрый день, {{name}}"],
+  "deck.hello.evening": ["Xayrli kech, {{name}}", "Good evening, {{name}}", "Добрый вечер, {{name}}"],
+  "deck.today": ["Bugungi kun", "Today", "Сегодняшний день"],
+  "deck.ahead": ["Yaqin voqealar", "Coming up", "Ближайшие события"],
+  "deck.noAhead": ["Yetti kun ichida voqea yo'q", "No events in the next seven days", "В ближайшие семь дней событий нет"],
+  "deck.now": ["Hozir", "Now", "Сейчас"],
   "deck.calm": ["Ochiq vazifangiz yo'q", "You have no open tasks", "У вас нет открытых задач"],
   "deck.overdue": ["Muddati o'tgan vazifalar: {{count}}", "Overdue tasks: {{count}}", "Просроченных задач: {{count}}"],
   "deck.open": ["Ochiq vazifalar: {{count}}", "Open tasks: {{count}}", "Открытых задач: {{count}}"],
