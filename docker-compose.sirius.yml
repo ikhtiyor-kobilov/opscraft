@@ -10,9 +10,9 @@ services:
       # Without these two the Telegram bot token ends up in traces.
       OTEL_NODE_DISABLED_INSTRUMENTATIONS: undici,dns,net,fs
       NEXT_OTEL_FETCH_DISABLED: "1"
-    networks: [opscraft, sirius]
+    networks: [opscraft, phoenix]
 
 networks:
-  sirius:
+  phoenix:
     external: true
-    name: sirius_default
+    name: phoenix_default
