@@ -70,33 +70,31 @@ const globalForRbac = globalThis as typeof globalThis & {
 
 const CACHE_TTL_MS = 30_000;
 
-function invalidateRbacCache() {
-  globalForRbac.__opscraftRbacMatrix = undefined;
-  globalForRbac.__opscraftRbacLoadedAt = undefined;
-}
+const toMatrix = (grants: Record<string, string[]>): Matrix => new Map(Object.entries(grants).map(([role, keys]) => [role, new Set(keys)]));
 
 async function loadMatrix(force = false): Promise<Matrix> {
   const fresh = globalForRbac.__opscraftRbacLoadedAt && Date.now() - globalForRbac.__opscraftRbacLoadedAt < CACHE_TTL_MS;
   if (fresh && !force && globalForRbac.__opscraftRbacMatrix) return globalForRbac.__opscraftRbacMatrix;
 
-  const matrix: Matrix = new Map();
-  let loaded = false;
+  let rows: { roleKey: string; permissionKey: string }[];
   try {
-    const rows = await db.select().from(rolePermissions);
-    for (const row of rows) {
-      const set = matrix.get(row.roleKey) ?? new Set<string>();
-      set.add(row.permissionKey);
-      matrix.set(row.roleKey, set);
-    }
-    loaded = rows.length > 0;
+    rows = await db.select().from(rolePermissions);
   } catch {
-    /* database not ready — fall back to the code-level defaults below */
+    // What was read last stays in force: the defaults would hand back every revoked
+    // permission. Nothing is stored, so the next request asks the database again.
+    return globalForRbac.__opscraftRbacMatrix ?? toMatrix(DEFAULT_MATRIX);
   }
 
+  const matrix: Matrix = new Map();
+  for (const row of rows) {
+    const set = matrix.get(row.roleKey) ?? new Set<string>();
+    set.add(row.permissionKey);
+    matrix.set(row.roleKey, set);
+  }
   // A role with every permission revoked has no rows. That is a decision, not
-  // missing data, so defaults only apply when the table could not be read.
-  for (const [role, perms] of Object.entries(DEFAULT_MATRIX)) {
-    if (!matrix.has(role)) matrix.set(role, new Set(loaded ? [] : perms));
+  // missing data, so defaults only apply while the whole table is empty.
+  for (const [role, perms] of toMatrix(DEFAULT_MATRIX)) {
+    if (!matrix.has(role)) matrix.set(role, rows.length > 0 ? new Set() : perms);
   }
 
   globalForRbac.__opscraftRbacMatrix = matrix;
@@ -161,6 +159,5 @@ export async function grantPermission(roleKey: string, permissionKey: string, gr
       .delete(rolePermissions)
       .where(and(eq(rolePermissions.roleKey, roleKey), eq(rolePermissions.permissionKey, permissionKey)));
   }
-  invalidateRbacCache();
   await loadMatrix(true);
 }

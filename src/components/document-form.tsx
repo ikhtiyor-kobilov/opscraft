@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Loader2 } from "lucide-react";
 import { CheckField, ErrorNote, Field, useAction } from "@/components/form";
+import { useUnsaved } from "@/components/hooks";
 import { useI18n } from "@/components/i18n-provider";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import type { Document } from "@/db/schema";
@@ -30,12 +31,7 @@ export function DocumentForm({ document, folders, templates = [], canControl = t
     setDirty(true);
   };
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsaved(dirty);
 
   const save = () =>
     void run<{ item: { id: number } }>(

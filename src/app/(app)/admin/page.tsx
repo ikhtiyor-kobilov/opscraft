@@ -42,7 +42,7 @@ export default async function AdminPage() {
       />
       <section className="space-y-2.5">
         <h2 className="text-[16px]">{t("adm.records")}</h2>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
           {CONTENT_KINDS.map((kind) => {
             const off = settings.sections[kind].length === 0;
             return (

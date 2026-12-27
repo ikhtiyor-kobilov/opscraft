@@ -7,6 +7,7 @@ import { createLoginChallenge, createSession, hashPassword, logActivity, verifyP
 import { ensureBootstrap } from "@/lib/bootstrap";
 import { clearRateLimit, hitRateLimit } from "@/lib/rate-limit";
 import { clientIpFrom } from "@/lib/request-ip";
+import { isSameOrigin } from "@/lib/security";
 import { loginSchema } from "@/lib/validation";
 import { startPath } from "@/lib/settings";
 
@@ -14,10 +15,12 @@ export const dynamic = "force-dynamic";
 
 // Unknown accounts are checked against this throw-away hash so they take as long
 // as real ones; response timing must not reveal which e-mail addresses exist.
-let decoyHash: string | undefined;
+let decoyHash: Promise<string> | undefined;
 const decoy = () => (decoyHash ??= hashPassword(randomUUID()));
 
 export async function POST(request: Request) {
+  // Otherwise another site could sign somebody in to an account of its own choosing.
+  if (!isSameOrigin(request)) return apiError("Cross-origin request blocked", 403);
   try {
     await ensureBootstrap();
     const { email: rawEmail, password } = await readBody(request, loginSchema);
@@ -37,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    const passwordOk = verifyPassword(password, user?.passwordHash ?? decoy());
+    const passwordOk = await verifyPassword(password, user?.passwordHash ?? (await decoy()));
     if (!user || !user.active || !passwordOk) {
       return apiError("Invalid email or password", 401);
     }

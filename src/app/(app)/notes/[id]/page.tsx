@@ -7,12 +7,15 @@ import { getI18n } from "@/lib/i18n";
 import { canChange, canControl, canSee } from "@/lib/knowledge/access";
 import { getText } from "@/lib/knowledge/queries";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("nav.notes") };
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const user = await requireSection("notes");
+  const note = await getText(Number((await params).id), "notes");
+  return { title: (note && canSee(note, user) && note.title) || undefined };
 }
 
-export default async function NotePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function NotePage({ params }: Props) {
   const [{ t }, { id }, user] = await Promise.all([getI18n(), params, requireSection("notes")]);
   const note = await getText(Number(id), "notes");
   if (!note || !canSee(note, user)) notFound();

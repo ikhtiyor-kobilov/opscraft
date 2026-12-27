@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import { ActionButton, DateTimeInput, ErrorNote, Field, IdSelect, Sheet, SheetForm, useAction } from "@/components/form";
 import { useNewForm } from "@/components/hooks";
 import { useI18n } from "@/components/i18n-provider";
@@ -150,20 +150,42 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
   const statusOf = (task: TaskRow) => (moved[task.id]?.since === new Date(task.updatedAt).getTime() ? moved[task.id]!.status : task.status);
   const current = tasks.find((task) => task.id === selected) ?? (linked?.id === selected ? linked : null);
 
-  const drop = async (status: TaskRow["status"]) => {
+  // On a phone one column is shown at a time: the first that has something in it.
+  const [column, setColumn] = useState(() => TASK_STATUSES.find((status) => totals[status] > 0) ?? "todo");
+
+  const move = async (task: TaskRow, status: TaskRow["status"]) => {
+    const before = statusOf(task);
+    if (before === status) return;
+    const { id, ref } = task;
+    setMoved((map) => ({ ...map, [id]: { status, since: new Date(task.updatedAt).getTime() } }));
+    const ok = await run(`/api/tasks/${id}`, { method: "PATCH", body: { status } }, { toast: t("tk.moved", { ref, status: t(`tk.status.${status}`) }), undo: { status: before } });
+    if (!ok) setMoved(({ [id]: _failed, ...rest }) => rest);
+  };
+  const drop = (status: TaskRow["status"]) => {
     const task = tasks.find((candidate) => candidate.id === dragging);
     setOver(null);
     setDragging(null);
-    if (!task || statusOf(task) === status) return;
-    const { id } = task;
-    setMoved((map) => ({ ...map, [id]: { status, since: new Date(task.updatedAt).getTime() } }));
-    const ok = await run(`/api/tasks/${id}`, { method: "PATCH", body: { status } });
-    if (!ok) setMoved(({ [id]: _failed, ...rest }) => rest);
+    if (task) void move(task, status);
+  };
+  const close = () => {
+    setSelected(null);
+    // Otherwise a reload would open the same task again. The filters stay.
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("open")) return;
+    params.delete("open");
+    window.history.replaceState(null, "", params.size ? `/tasks?${params}` : "/tasks");
   };
 
   return (
     <>
       <ErrorNote>{error}</ErrorNote>
+      <div role="group" aria-label={t("common.status")} className="tabs justify-between gap-2 md:hidden">
+        {TASK_STATUSES.map((status) => (
+          <button key={status} type="button" aria-pressed={column === status} onClick={() => setColumn(status)} className="tab flex-col items-start gap-0 max-[380px]:text-[13px]">
+            {t(`tk.status.${status}`)} <span className="figure text-[13px] text-muted">{totals[status]}</span>
+          </button>
+        ))}
+      </div>
       <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
         {TASK_STATUSES.map((status) => {
           const cards = tasks.filter((task) => statusOf(task) === status);
@@ -180,19 +202,28 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
               onDragLeave={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);
               }}
-              onDrop={() => void drop(status)}
-              className={cn("rounded-panel border border-line bg-canvas-2/60 p-2", over === status && "border-accent bg-accent/10")}
+              onDrop={(event) => {
+                event.preventDefault();
+                drop(status);
+              }}
+              className={cn("rounded-panel border border-line bg-canvas-2/60 p-2 max-md:border-0 max-md:bg-transparent max-md:p-0", over === status && "border-accent bg-accent/10", column !== status && "max-md:hidden")}
             >
-              <h2 className="flex items-baseline justify-between px-2 pb-2 pt-1 text-[14px]">
+              <h2 className="flex items-baseline max-md:sr-only justify-between px-2 pb-2 pt-1 text-[14px]">
                 {t(`tk.status.${status}`)} <span className="figure text-[14px] text-muted">{cards.length + hidden}</span>
               </h2>
-              <ul className="min-h-16 space-y-2">
+              {cards.length === 0 && !hidden ? <p className="px-2 py-3 text-[14px] text-muted">{t("tk.noneHere")}</p> : null}
+              <ul className={cn("space-y-2", cards.length > 0 && "min-h-16")}>
                 {cards.map((task) => {
                   const late = task.status !== "done" && task.dueAt !== null && new Date(task.dueAt).getTime() < new Date().getTime();
                   return (
-                    <li key={task.id} draggable={canManage} onDragStart={() => setDragging(task.id)} onDragEnd={() => setDragging(null)} className={cn("panel", dragging === task.id && "opacity-40", canManage && "cursor-grab")}>
+                    <li key={task.id} draggable={canManage} onDragStart={(event) => {
+                        // Firefox starts no drag without data.
+                        event.dataTransfer.setData("text/plain", task.ref);
+                        event.dataTransfer.effectAllowed = "move";
+                        setDragging(task.id);
+                      }} onDragEnd={() => setDragging(null)} className={cn("panel", dragging === task.id && "opacity-40", canManage && "cursor-grab")}>
                       <button type="button" onClick={() => setSelected(task.id)} className="block w-full px-3 py-2.5 text-left hover:bg-surface-2">
-                        <span className="flex items-center gap-2 text-[13px] text-muted">
+                        <span className={cn("flex min-h-6 items-center gap-2 text-[13px] text-muted", canManage && "pr-8")}>
                           <span className={cn("figure rounded-tag px-1.5 text-[12px]", PRIORITY[task.priority])}>{task.priority.toUpperCase()}</span>
                           <span className="figure text-[12px]">{task.ref}</span>
                           {task.kind !== "task" ? <span className="truncate">{t(`tk.kind.${task.kind}`)}</span> : null}
@@ -204,6 +235,19 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
                           {task.dueAt && task.status !== "done" ? <Time value={task.dueAt} style="relative" className={cn(late && "font-semibold text-danger")} /> : null}
                         </span>
                       </button>
+                      {canManage ? (
+                        // Dragging needs a mouse. The list of the system works with a finger and with a keyboard.
+                        <span className="tool absolute right-1 top-1 focus-within:outline-2 focus-within:outline-accent hover:bg-surface-2">
+                          <ArrowLeftRight size={15} aria-hidden />
+                          <select aria-label={t("tk.move", { ref: task.ref })} title={t("tk.move", { ref: task.ref })} value={status} onChange={(event) => void move(task, event.target.value as TaskRow["status"])} className="absolute inset-0 size-full text-[16px] opacity-0">
+                            {TASK_STATUSES.map((value) => (
+                              <option key={value} value={value} className="bg-surface text-ink">
+                                {t(`tk.status.${value}`)}
+                              </option>
+                            ))}
+                          </select>
+                        </span>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -217,16 +261,8 @@ export function TaskBoard({ tasks, totals, linked, openId, members, canManage }:
           );
         })}
       </div>
-      <Sheet
-        open={current !== null}
-        title={current?.ref ?? ""}
-        onClose={() => {
-          setSelected(null);
-          // Otherwise a reload would open the same task again.
-          if (openId) window.history.replaceState(null, "", "/tasks");
-        }}
-      >
-        {current ? <TaskForm key={current.id} task={current} members={members} readOnly={!canManage} onDone={() => setSelected(null)} /> : null}
+      <Sheet open={current !== null} title={current?.ref ?? ""} onClose={close}>
+        {current ? <TaskForm key={current.id} task={current} members={members} readOnly={!canManage} onDone={close} /> : null}
       </Sheet>
     </>
   );

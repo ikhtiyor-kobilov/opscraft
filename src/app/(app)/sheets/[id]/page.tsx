@@ -8,12 +8,15 @@ import { getI18n } from "@/lib/i18n";
 import { canChange, canControl, canSee } from "@/lib/knowledge/access";
 import { getSheet, listSheetRows } from "@/lib/knowledge/queries";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("nav.sheets") };
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const user = await requireSection("sheets");
+  const sheet = await getSheet(Number((await params).id));
+  return { title: sheet && canSee(sheet, user) ? sheet.title : undefined };
 }
 
-export default async function SheetPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SheetPage({ params }: Props) {
   const [{ t }, { id }, user] = await Promise.all([getI18n(), params, requireSection("sheets")]);
   const sheet = await getSheet(Number(id));
   if (!sheet || !canSee(sheet, user)) notFound();

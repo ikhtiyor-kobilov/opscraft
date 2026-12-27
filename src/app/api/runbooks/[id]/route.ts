@@ -30,37 +30,40 @@ export const PATCH = withWriter(async ({ user, request, params }) => {
     (input.body !== undefined && input.body !== current.body) ||
     (input.title !== undefined && input.title !== current.title);
 
-  const [updated] = await db
-    .update(runbooks)
-    .set({
-      // Only what was sent: writing the rest back would undo what somebody else has just saved.
-      title: input.title,
-      summary: input.summary,
-      body: input.body,
-      category: input.category,
-      track: input.track,
-      tags: input.tags,
-      status: input.status,
-      estimatedMinutes: input.estimatedMinutes,
-      version: contentChanged ? current.version + 1 : undefined,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(runbooks.id, runbookId), eq(runbooks.version, base ?? current.version)))
-    .returning();
+  // Together, so that a saved version can always be found in the history.
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(runbooks)
+      .set({
+        // Only what was sent: writing the rest back would undo what somebody else has just saved.
+        title: input.title,
+        summary: input.summary,
+        body: input.body,
+        category: input.category,
+        track: input.track,
+        tags: input.tags,
+        status: input.status,
+        estimatedMinutes: input.estimatedMinutes,
+        version: contentChanged ? current.version + 1 : undefined,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(runbooks.id, runbookId), eq(runbooks.version, base ?? current.version)))
+      .returning();
+    if (row && contentChanged) {
+      await tx.insert(runbookRevisions).values({
+        runbookId,
+        version: row.version,
+        title: row.title,
+        summary: row.summary,
+        body: row.body,
+        note: input.revisionNote ?? "Updated content",
+        editorId: user.id,
+        editorName: user.name,
+      });
+    }
+    return row;
+  });
   if (!updated) return apiError("Somebody saved this text while you were editing. Copy your changes and reload the page.", 409);
-
-  if (contentChanged) {
-    await db.insert(runbookRevisions).values({
-      runbookId,
-      version: updated.version,
-      title: updated.title,
-      summary: updated.summary,
-      body: updated.body,
-      note: input.revisionNote ?? "Updated content",
-      editorId: user.id,
-      editorName: user.name,
-    });
-  }
 
   await logActivity({
     actorId: user.id,

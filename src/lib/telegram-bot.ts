@@ -8,6 +8,7 @@ import { noteTitle } from "@/lib/markdown";
 import { searchEverything } from "@/lib/ops/search";
 import { createTask, finishTask } from "@/lib/ops/tasks";
 import { taskSchema } from "@/lib/ops/validation";
+import { ringsAt } from "@/lib/queries";
 import { getMatrix, hasPermission } from "@/lib/rbac";
 import type { SectionKey } from "@/lib/sections";
 import { getSettings, sectionsFor, updateSettings } from "@/lib/settings";
@@ -25,7 +26,7 @@ export async function createPairing(userId: number) {
   const code = `ODB-${randomBytes(5).toString("hex").toUpperCase()}`;
   const expiresAt = new Date(Date.now() + PAIRING_TTL_MS).toISOString();
   const pending = telegram.pendingPairings.filter((pairing) => new Date(pairing.expiresAt).getTime() > Date.now() && pairing.userId !== userId);
-  await updateSettings({ telegram: { ...telegram, pendingPairings: [...pending, { userId, code, expiresAt }] } });
+  await updateSettings({ telegram: { pendingPairings: [...pending, { userId, code, expiresAt }] } });
   return { code, expiresAt };
 }
 
@@ -33,7 +34,7 @@ async function consumePairing(code: string) {
   const { telegram } = await getSettings(true);
   const match = telegram.pendingPairings.find((pairing) => pairing.code === code.toUpperCase());
   if (!match || new Date(match.expiresAt).getTime() < Date.now()) return null;
-  await updateSettings({ telegram: { ...telegram, pendingPairings: telegram.pendingPairings.filter((pairing) => pairing.code !== match.code) } });
+  await updateSettings({ telegram: { pendingPairings: telegram.pendingPairings.filter((pairing) => pairing.code !== match.code) } });
   return match;
 }
 
@@ -195,10 +196,10 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<Tele
     }
     case "/reminders": {
       const rows = await db
-        .select({ title: reminders.title, dueAt: reminders.dueAt })
+        .select({ title: reminders.title, dueAt: ringsAt })
         .from(reminders)
         .where(and(eq(reminders.userId, member.id), isNull(reminders.doneAt)))
-        .orderBy(reminders.dueAt)
+        .orderBy(ringsAt)
         .limit(10);
       return sendTelegramMessage(chat, rows.length === 0 ? say("rem.none") : rows.map((row) => `${formatInZone(row.dueAt, member.timezone)}  ${escapeHtml(row.title)}`).join("\n"));
     }

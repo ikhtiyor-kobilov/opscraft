@@ -14,7 +14,7 @@ import { Chip, PageHeader, Panel, PanelHeader } from "@/components/ui";
 import { requireSection } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n";
 import { calloutLabels, parseRunSteps, renderMarkdown } from "@/lib/markdown";
-import { getRunbook } from "@/lib/queries";
+import { getRunbook, getRunbookRevision } from "@/lib/queries";
 import { canWrite } from "@/lib/rbac";
 import { RUNBOOK_STATUS, cn } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ export default async function RunbookPage({ params, searchParams }: Props) {
   const data = await getRunbook(slug);
   if (!data) notFound();
   const { runbook } = data;
-  const old = version && Number(version) !== runbook.version ? data.revisions.find((revision) => String(revision.version) === version) : undefined;
+  const old = version && Number(version) !== runbook.version ? await getRunbookRevision(runbook.id, Number(version)) : null;
   const shown = old ?? runbook;
   const steps = parseRunSteps(runbook.body);
   const canPublish = canWrite(user, "runbook:publish");
@@ -69,7 +69,7 @@ export default async function RunbookPage({ params, searchParams }: Props) {
             {t("rb.showCurrent")}
           </Link>
           {canEdit ? (
-            <ActionButton url={`/api/runbooks/${runbook.id}`} method="PATCH" body={{ title: old.title, summary: old.summary, body: old.body, revisionNote: `Restored version ${old.version}` }} confirm={t("rb.restoreAsk")} toast={t("rb.restored")} className="btn btn-primary btn-sm">
+            <ActionButton url={`/api/runbooks/${runbook.id}`} method="PATCH" body={{ title: old.title, summary: old.summary, body: old.body, revisionNote: `Restored version ${old.version}` }} confirm={t("rb.restoreAsk")} toast={t("rb.restored")} goTo={`/runbooks/${runbook.slug}`} className="btn btn-primary btn-sm">
               {t("rb.restore")}
             </ActionButton>
           ) : null}

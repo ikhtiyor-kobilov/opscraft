@@ -3,6 +3,7 @@ import { core } from "@/lib/dictionary/core";
 import { knowledge } from "@/lib/dictionary/knowledge";
 import { ops } from "@/lib/dictionary/ops";
 import { work } from "@/lib/dictionary/work";
+import { uzbek } from "@/lib/uzbek";
 
 /**
  * Every entry carries all locales together ([uz, en, ru]), so none can be
@@ -29,7 +30,8 @@ function build(locale: Locale) {
   const index = LOCALES.indexOf(locale);
   const dict: Record<string, string> = {};
   for (const [key, values] of Object.entries(entries)) {
-    dict[key] = values[index] ?? values[0];
+    const text = values[index] ?? values[0];
+    dict[key] = locale === "uz" ? uzbek(text) : text;
   }
   return dict;
 }

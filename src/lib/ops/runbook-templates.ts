@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/dictionaries";
 import type { Track } from "@/lib/ops/options";
+import { uzbek } from "@/lib/uzbek";
 
 /**
  * Starting points for the runbooks these teams write first. They are only
@@ -167,7 +168,7 @@ const TEMPLATES: Template[] = [
         ],
         code: { lang: "promql", text: 'histogram_quantile(0.99,\n  sum by (le, route) (rate(http_request_duration_seconds_bucket{job="<service>"}[5m]))\n)' },
       },
-      { title: "fix", steps: [["Resurs yetmasa, replika sonini oshirish", "If resources are short, add replicas", "Если не хватает ресурсов, добавить реплики"], ["Bitta so'rov bazani band qilgan bo'lsa, egasi bilan kelishib to'xtatish", "If one query holds the database, stop it after agreeing with its owner", "Если базу держит один запрос, остановить его по согласованию с владельцем"], ["Yangi kod sabab bo'lsa, feature flag'ni o'chirish yoki relizni qaytarish", "If new code is the cause, turn off the feature flag or roll back", "Если причина в новом коде, выключить feature flag или откатить релиз"]] },
+      { title: "fix", steps: [["Resurs yetmasa, replika sonini oshirish", "If resources are short, add replicas", "Если не хватает ресурсов, добавить реплики"], ["Bitta so'rov bazani band qilgan bo'lsa, egasi bilan kelishib to'xtatish", "If one query holds the database, stop it after agreeing with its owner", "Если базу держит один запрос, остановить его по согласованию с владельцем"], ["Yangi kod sabab bo'lsa, feature flagni o'chirish yoki relizni qaytarish", "If new code is the cause, turn off the feature flag or roll back", "Если причина в новом коде, выключить feature flag или откатить релиз"]] },
       { title: "verify", steps: [["p99 15 daqiqa davomida SLO ichida", "p99 has been within the SLO for 15 minutes", "p99 в пределах SLO уже 15 минут"], ["Navbatlar va ulanishlar soni odatdagidek", "Queues and connection counts are normal", "Очереди и число соединений в норме"]] },
     ],
     escalate: ["Servis egasi va baza administratoriga trace havolasini yuboring.", "Send the trace link to the service owner and the database administrator.", "Отправьте ссылку на трейс владельцу сервиса и администратору базы."],
@@ -266,8 +267,10 @@ const BLANK: { symptoms: Text; check: Text[]; fix: Text; verify: Text; escalate:
 
 const INDEX: Record<Locale, 0 | 1 | 2> = { uz: 0, en: 1, ru: 2 };
 
+const sayer = (locale: Locale) => (text: Text) => (locale === "uz" ? uzbek(text[0]) : text[INDEX[locale]]);
+
 function compose(symptoms: Text, sections: Section[], escalate: Text, locale: Locale): string {
-  const say = (text: Text) => text[INDEX[locale]];
+  const say = sayer(locale);
   const parts = [`## ${say(HEADINGS.symptoms)}\n${say(symptoms)}`];
   for (const section of sections) {
     const blocks = [`## ${say(HEADINGS[section.title])}\n${section.steps.map((step) => `- [ ] ${say(step)}`).join("\n")}`];
@@ -281,7 +284,7 @@ function compose(symptoms: Text, sections: Section[], escalate: Text, locale: Lo
 
 /** What the gallery shows, in the reader's language. */
 export function listTemplates(locale: Locale) {
-  const say = (text: Text) => text[INDEX[locale]];
+  const say = sayer(locale);
   return TEMPLATES.map((template) => ({ id: template.id, track: template.track, minutes: template.minutes, title: say(template.title), summary: say(template.summary) }));
 }
 
@@ -298,7 +301,7 @@ export function templateDraft(id: string | undefined, locale: Locale): RunbookDr
   }
   const template = TEMPLATES.find((candidate) => candidate.id === id);
   if (!template) return null;
-  const say = (text: Text) => text[INDEX[locale]];
+  const say = sayer(locale);
   return {
     title: say(template.title),
     summary: say(template.summary),

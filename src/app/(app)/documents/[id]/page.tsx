@@ -14,12 +14,15 @@ import { canChange, canControl, canSee } from "@/lib/knowledge/access";
 import { getRevision, getText, listRevisions } from "@/lib/knowledge/queries";
 import { calloutLabels, outline, renderMarkdown } from "@/lib/markdown";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("nav.documents") };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const user = await requireSection("documents");
+  const paper = await getText(Number((await params).id), "documents");
+  return { title: paper && canSee(paper, user) ? paper.title : undefined };
 }
 
-export default async function DocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
+export default async function DocumentPage({ params, searchParams }: Props) {
   const [{ t }, { id }, { v }, user] = await Promise.all([getI18n(), params, searchParams, requireSection("documents")]);
   const paper = await getText(Number(id), "documents");
   if (!paper || !canSee(paper, user)) notFound();
@@ -60,12 +63,17 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         }
       />
       {old ? (
-        <p className="notice" role="note">
-          {t("doc.oldVersion", { version: old.version })}{" "}
-          <Link href={`/documents/${paper.id}`} className="link">
+        <div className="notice flex flex-wrap items-center gap-3" role="note">
+          <p className="flex-1">{t("doc.oldVersion", { version: old.version })}</p>
+          <Link href={`/documents/${paper.id}`} className="btn btn-ghost btn-sm">
             {t("doc.openCurrent")}
           </Link>
-        </p>
+          {canChange(paper, user, "document:write") ? (
+            <ActionButton url={`/api/documents/${paper.id}`} method="PATCH" body={{ title: old.title, body: old.body, baseVersion: paper.version }} confirm={t("rb.restoreAsk")} toast={t("rb.restored")} goTo={`/documents/${paper.id}`} className="btn btn-primary btn-sm">
+              {t("rb.restore")}
+            </ActionButton>
+          ) : null}
+        </div>
       ) : null}
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_270px]">
         <Panel>

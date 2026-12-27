@@ -16,7 +16,7 @@ export const PATCH = withAuth(async ({ user, request }) => {
   const input = await readBody(
     request,
     z.object({
-      name: z.string().min(2).max(80).optional(),
+      name: z.string().trim().min(2).max(80).optional(),
       team: z.string().max(80).nullable().optional(),
       timezone: z.string().refine(isValidTimeZone, "Unknown time zone").optional(),
       accent: z.enum(["cyan", "violet", "emerald", "amber", "rose"]).optional(),

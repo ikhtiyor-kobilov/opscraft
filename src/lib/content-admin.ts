@@ -6,6 +6,7 @@ import type { SessionUser } from "@/lib/auth";
 import type { Visibility } from "@/lib/knowledge/options";
 import { paged, type Paged, type Slice } from "@/lib/paging";
 import type { SectionKey } from "@/lib/sections";
+import { like } from "@/lib/sql";
 
 /**
  * Everything people have written, seen by the owner of the workspace: list,
@@ -59,7 +60,7 @@ export async function listContent(kind: ContentKind, userId: number, q: string |
   const source = SOURCES[kind];
   const hidden = hiddenFrom(source, userId);
   // A search over hidden titles would reveal them one guess at a time.
-  const where = and(source.where, q?.trim() ? and(not(hidden), ilike(source.title, `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`)) : undefined);
+  const where = and(source.where, q?.trim() ? and(not(hidden), ilike(source.title, like(q))) : undefined);
   const open = (value: AnyPgColumn | SQL) => sql<string | null>`case when ${hidden} then null else ${value} end`;
   const list = await paged(slice, db.select({ total: count() }).from(source.table).where(where), (limit, offset) =>
     db

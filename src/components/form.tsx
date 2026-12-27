@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, X } from "lucide-react";
+import { Loader2, Undo2, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { api } from "@/lib/client";
 import { formatInZone, localInputToIso, toLocalInput } from "@/lib/time";
@@ -10,27 +10,45 @@ import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------- toasts */
 
-type Toast = { id: number; text: string };
-const ToastContext = createContext<(text: string) => void>(() => {});
+type ToastAction = { label: string; run: () => void };
+type Toast = { id: number; text: string; action?: ToastAction };
+const ToastContext = createContext<(text: string, action?: ToastAction) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const counter = useRef(0);
-  const show = useCallback((text: string) => {
-    counter.current += 1;
-    const id = counter.current;
-    setToasts((list) => [...list.slice(-2), { id, text }]);
-    setTimeout(() => setToasts((list) => list.filter((toast) => toast.id !== id)), 3500);
-  }, []);
+  const hide = useCallback((id: number) => setToasts((list) => list.filter((toast) => toast.id !== id)), []);
+  const show = useCallback(
+    (text: string, action?: ToastAction) => {
+      counter.current += 1;
+      const id = counter.current;
+      setToasts((list) => [...list.slice(-2), { id, text, action }]);
+      // Something to press has to stay long enough to be reached.
+      setTimeout(() => hide(id), action ? 8000 : 3500);
+    },
+    [hide],
+  );
   return (
     <ToastContext.Provider value={show}>
       {children}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[70] flex flex-col items-center gap-2 px-4">
         {toasts.map((toast) => (
-          <p key={toast.id} className="animate-pop rounded-control border border-code-line bg-code px-4 py-3 text-[14px] font-medium text-code-ink shadow-lg">
-            {toast.text}
-          </p>
+          <div key={toast.id} className="pointer-events-auto flex animate-pop items-center gap-3 rounded-control border border-code-line bg-code py-1.5 pl-4 pr-2 text-[14px] font-medium text-code-ink shadow-lg">
+            <p className="py-1.5 pr-2">{toast.text}</p>
+            {toast.action ? (
+              <button
+                type="button"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-tag border border-code-line bg-code-raise px-3 hover:border-code-ink pointer-coarse:min-h-11"
+                onClick={() => {
+                  hide(toast.id);
+                  toast.action?.run();
+                }}
+              >
+                <Undo2 size={15} /> {toast.action.label}
+              </button>
+            ) : null}
+          </div>
         ))}
       </div>
     </ToastContext.Provider>
@@ -44,12 +62,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
  * next to the control, and refreshes the server-rendered page on success.
  */
 export function useAction() {
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = useCallback(
-    async <T = unknown,>(url: string, options: { method?: string; body?: unknown }, done?: { toast?: string; then?: (data: T) => void }): Promise<boolean> => {
+    async <T = unknown,>(url: string, options: { method?: string; body?: unknown }, done?: { toast?: string; /** The body that puts the record back the way it was. */ undo?: unknown; then?: (data: T) => void }): Promise<boolean> => {
       setPending(true);
       setError(null);
       const result = await api<T>(url, options);
@@ -58,12 +77,18 @@ export function useAction() {
         setError(result.error);
         return false;
       }
-      if (done?.toast) toast(done.toast);
+      const takeBack = async () => {
+        // The control that was pressed is often gone by now, so the answer goes into a toast too.
+        const back = await api(url, { method: options.method, body: done?.undo });
+        toast(back.ok ? t("common.undone") : back.error);
+        router.refresh();
+      };
+      if (done?.toast) toast(done.toast, done.undo ? { label: t("common.undo"), run: () => void takeBack() } : undefined);
       done?.then?.(result.data);
       router.refresh();
       return true;
     },
-    [router, toast],
+    [router, toast, t],
   );
   return { run, pending, error, setError };
 }
@@ -84,6 +109,7 @@ export function ActionButton({
   body,
   confirm,
   toast,
+  undo,
   then,
   className = "btn btn-ghost btn-sm",
   children,
@@ -95,6 +121,8 @@ export function ActionButton({
   body?: unknown;
   confirm?: string;
   toast?: string;
+  /** Offered in the toast: the body of the request that takes the change back. */
+  undo?: unknown;
   then?: () => void;
   className?: string;
   children: ReactNode;
@@ -107,7 +135,7 @@ export function ActionButton({
   const { run, pending, error } = useAction();
   const [asking, setAsking] = useState(false);
   const go = async () => {
-    await run(url, { method, body }, { toast, then: () => (goTo ? router.push(goTo) : then?.()) });
+    await run(url, { method, body }, { toast, undo, then: () => (goTo ? router.push(goTo) : then?.()) });
     setAsking(false);
   };
   if (asking) {
@@ -201,10 +229,18 @@ export function Sheet({ open, onClose, title, wide, children }: { open: boolean;
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // The form somebody has typed into. Once it is saved it leaves the page, and with it the question.
+  const touched = useRef<HTMLFormElement | null>(null);
+  const [asking, setAsking] = useState(false);
+  const leave = () => {
+    if (touched.current?.isConnected) return setAsking(true);
+    onClose();
+  };
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      touched.current = null;
       dialog.showModal();
       // The browser starts at the close button. With a keyboard the first field is the better place;
       // on a touch screen that would only throw the keyboard over half of the form.
@@ -218,10 +254,22 @@ export function Sheet({ open, onClose, title, wide, children }: { open: boolean;
       className="sheet"
       data-wide={wide}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => {
+        setAsking(false);
+        onClose();
+      }}
+      onCancel={(event) => {
+        // A file picker inside the sheet reports "cancel" as well.
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        leave();
+      }}
+      onChange={(event) => {
+        touched.current = (event.target as HTMLElement).closest("form");
+      }}
       onMouseDown={(event) => {
         // The dialog element itself is only hit on its backdrop.
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) leave();
       }}
     >
       {open ? (
@@ -230,10 +278,21 @@ export function Sheet({ open, onClose, title, wide, children }: { open: boolean;
             <h2 id={titleId} className="text-[16px]">
               {title}
             </h2>
-            <button type="button" onClick={onClose} className="btn btn-ghost btn-sm px-2" aria-label={t("common.close")}>
+            <button type="button" onClick={leave} className="btn btn-ghost btn-sm px-2" aria-label={t("common.close")}>
               <X size={17} />
             </button>
           </div>
+          {asking ? (
+            <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-solar/15 px-5 py-3">
+              <p className="mr-auto text-[14px] font-medium">{t("common.unsaved")}</p>
+              <button type="button" autoFocus onClick={() => setAsking(false)} className="btn btn-ghost btn-sm">
+                {t("common.keepEditing")}
+              </button>
+              <button type="button" onClick={() => ref.current?.close()} className="btn btn-danger btn-sm">
+                {t("common.discard")}
+              </button>
+            </div>
+          ) : null}
           <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
         </>
       ) : null}

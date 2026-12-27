@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { runOpsSweeps } from "@/lib/ops/sweeps";
 import { hasPermission } from "@/lib/rbac";
 import { sweepReminders } from "@/lib/scheduler";
-import { secretsMatch } from "@/lib/security";
+import { isSameOrigin, secretsMatch } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     if (!secretsMatch(provided, process.env.CRON_TOKEN)) {
       const user = await getCurrentUser();
       if (!user || !hasPermission(user.role, "integrations:manage")) return apiError("Unauthorized", 401);
+      if (!isSameOrigin(request)) return apiError("Cross-origin request blocked", 403);
     }
     const [result] = await Promise.all([sweepReminders(), runOpsSweeps()]);
     return json({ ok: true, ...result, sweptAt: new Date().toISOString() });

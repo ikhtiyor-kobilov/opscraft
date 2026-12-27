@@ -34,8 +34,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       can={{
         admin: ADMIN_PERMISSIONS.some((permission) => hasPermission(user.role, permission)),
         task: hasPermission(user.role, "task:manage"),
+        note: hasPermission(user.role, "note:write"),
+        reminder: hasPermission(user.role, "reminder:manage"),
         document: hasPermission(user.role, "document:write"),
         runbook: hasPermission(user.role, "content:write"),
+        sheet: hasPermission(user.role, "sheet:write"),
       }}
     >
       {children}

@@ -1,12 +1,12 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { cache } from "react";
 import { db } from "@/db";
 import { documentRevisions, documents, files, sheetRows, sheets } from "@/db/schema";
 import { visibleTo } from "@/lib/knowledge/access";
 import { PAPER_KINDS, type PaperKind } from "@/lib/knowledge/options";
 import { paged, type Slice } from "@/lib/paging";
+import { like } from "@/lib/sql";
 import { isId } from "@/lib/utils";
-
-const like = (text: string) => `%${text.trim().replace(/[\\%_]/g, "\\$&")}%`;
 
 /* ------------------------------------------------------ notes, documents */
 
@@ -84,7 +84,8 @@ export async function listFolders(userId: number): Promise<string[]> {
   return rows.map((row) => row.folder!);
 }
 
-export async function getText(id: number, section: "notes" | "documents") {
+/** Asked for by the page and by its tab title, read once. */
+export const getText = cache(async (id: number, section: "notes" | "documents") => {
   if (!isId(id)) return null;
   const [row] = await db
     .select()
@@ -92,7 +93,7 @@ export async function getText(id: number, section: "notes" | "documents") {
     .where(and(eq(documents.id, id), section === "notes" ? eq(documents.kind, "note") : ne(documents.kind, "note")))
     .limit(1);
   return row ?? null;
-}
+});
 
 export async function listRevisions(documentId: number) {
   return db
@@ -129,11 +130,11 @@ export async function listSheets(userId: number, filter: { q?: string } = {}, sl
     .offset(offset));
 }
 
-export async function getSheet(id: number) {
+export const getSheet = cache(async (id: number) => {
   if (!isId(id)) return null;
   const [row] = await db.select().from(sheets).where(eq(sheets.id, id)).limit(1);
   return row ?? null;
-}
+});
 
 export async function listSheetRows(sheetId: number) {
   return db.select({ id: sheetRows.id, cells: sheetRows.cells }).from(sheetRows).where(eq(sheetRows.sheetId, sheetId)).orderBy(asc(sheetRows.id));

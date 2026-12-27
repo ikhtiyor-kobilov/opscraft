@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Loader2, Plus } from "lucide-react";
 import { CheckField, ErrorNote, Field, Sheet, SheetForm, useAction } from "@/components/form";
+import { useNewForm } from "@/components/hooks";
 import { useI18n } from "@/components/i18n-provider";
 import type { Sheet as SheetRecord } from "@/db/schema";
 import { api } from "@/lib/client";
@@ -18,7 +19,7 @@ export function NewSheet() {
   const { t } = useI18n();
   const router = useRouter();
   const { run, pending, error } = useAction();
-  const [open, setOpen] = useState(false);
+  const { open, show, close } = useNewForm();
   const [form, setForm] = useState({ title: "", description: "", team: true });
   const starter = (): SheetColumn[] => [
     { id: newColumnId(), name: t("common.name"), type: "text" },
@@ -29,10 +30,10 @@ export function NewSheet() {
   ];
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-primary" onClick={show}>
         <Plus size={16} /> {t("sh.new")}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={t("sh.new")}>
+      <Sheet open={open} onClose={close} title={t("sh.new")}>
         <SheetForm
           pending={pending}
           error={error}

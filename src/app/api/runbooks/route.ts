@@ -46,32 +46,35 @@ export const POST = withWriter(async ({ user, request }) => {
   }
   const slug = await uniqueSlug(input.slug ?? input.title);
 
-  const [created] = await db
-    .insert(runbooks)
-    .values({
-      slug,
-      title: input.title,
-      summary: input.summary ?? null,
-      body: input.body,
-      category: input.category,
-      track: input.track ?? null,
-      tags: input.tags,
-      status: input.status,
-      authorId: user.id,
-      estimatedMinutes: input.estimatedMinutes,
+  // Together, so that no runbook is ever left without its first version.
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(runbooks)
+      .values({
+        slug,
+        title: input.title,
+        summary: input.summary ?? null,
+        body: input.body,
+        category: input.category,
+        track: input.track ?? null,
+        tags: input.tags,
+        status: input.status,
+        authorId: user.id,
+        estimatedMinutes: input.estimatedMinutes,
+        version: 1,
+      })
+      .returning();
+    await tx.insert(runbookRevisions).values({
+      runbookId: row!.id,
       version: 1,
-    })
-    .returning();
-
-  await db.insert(runbookRevisions).values({
-    runbookId: created.id,
-    version: 1,
-    title: created.title,
-    summary: created.summary,
-    body: created.body,
-    note: input.revisionNote ?? "Initial draft",
-    editorId: user.id,
-    editorName: user.name,
+      title: row!.title,
+      summary: row!.summary,
+      body: row!.body,
+      note: input.revisionNote ?? "Initial draft",
+      editorId: user.id,
+      editorName: user.name,
+    });
+    return row!;
   });
 
   await logActivity({

@@ -1,3 +1,5 @@
+import { uzbek } from "@/lib/uzbek";
+
 /**
  * The audit log is stored once, in English, so the record reads the same for everybody and in every export. On screen the text
  * the system wrote is shown in the reader's language. Whatever a person typed,
@@ -94,7 +96,7 @@ export function localizeRecord(text: string, locale: string, t: Lookup): string 
     const match = regex.exec(text);
     if (!match) continue;
     const values = new Map([...prefixes].map(([name, prefix], index) => [name, prefix ? stored(match[index + 1]!, prefix, t) : match[index + 1]!]));
-    return pair[locale === "uz" ? 0 : 1].replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? "");
+    return (locale === "uz" ? uzbek(pair[0]) : pair[1]).replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? "");
   }
   return text;
 }

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { documents, files, runbooks, sheetRows, sheets, tasks } from "@/db/schema";
 import { visibleTo } from "@/lib/knowledge/access";
 import type { SectionKey } from "@/lib/sections";
+import { like } from "@/lib/sql";
 
 export type SearchHit = { kind: string; title: string; hint: string | null; href: string };
 type Asker = { userId: number; open: ReadonlySet<SectionKey> };
@@ -13,14 +14,14 @@ const PER_KIND = 5;
 export async function searchEverything(q: string, { userId, open }: Asker): Promise<SearchHit[]> {
   const text = q.trim();
   if (text.length < 2) return [];
-  const term = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  const term = like(text);
 
   // In the order the results are shown. A closed section is not even asked.
   const sources: [SectionKey, () => Promise<SearchHit[]>][] = [
     ["runbooks", async () => (await db.select({ slug: runbooks.slug, title: runbooks.title, category: runbooks.category }).from(runbooks).where(or(ilike(runbooks.title, term), ilike(runbooks.body, term), sql`lower(${text}) = any(${runbooks.tags})`)).orderBy(sql`(${runbooks.title} ilike ${term}) desc`, desc(runbooks.updatedAt)).limit(PER_KIND)).map((r) => ({ kind: "runbook", title: r.title, hint: r.category, href: `/runbooks/${r.slug}` }))],
     ["documents", () => searchTexts("document")],
     ["notes", () => searchTexts("note")],
-    ["tasks", async () => (await db.select({ id: tasks.id, ref: tasks.ref, title: tasks.title }).from(tasks).where(or(ilike(tasks.title, term), ilike(tasks.ref, term), ilike(tasks.externalRef, term))).orderBy(desc(tasks.id)).limit(PER_KIND)).map((r) => ({ kind: "task", title: r.title, hint: r.ref, href: `/tasks?open=${r.id}` }))],
+    ["tasks", async () => (await db.select({ id: tasks.id, ref: tasks.ref, title: tasks.title }).from(tasks).where(or(ilike(tasks.title, term), ilike(tasks.description, term), ilike(tasks.ref, term), ilike(tasks.externalRef, term))).orderBy(sql`(${tasks.title} ilike ${term}) desc`, desc(tasks.id)).limit(PER_KIND)).map((r) => ({ kind: "task", title: r.title, hint: r.ref, href: `/tasks?open=${r.id}` }))],
     ["sheets", async () => {
       // A table is found by its name or by what is written in its cells.
       const inCells = sql`exists (select 1 from ${sheetRows} where ${sheetRows.sheetId} = ${sheets}.id and exists (select 1 from jsonb_each_text(${sheetRows.cells}) cell where cell.value ilike ${term}))`;

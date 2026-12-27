@@ -26,6 +26,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const [{ rows, next }, members] = await Promise.all([listActivity(params), listMemberOptions()]);
   const days = [...Map.groupBy(rows, ({ entry }) => dayKey(entry.createdAt, user.timezone))];
   const older = new URLSearchParams(Object.entries(params).filter(([key, value]) => key !== "before" && value) as [string, string][]);
+  const csv = `/api/export/activity?${older}`;
   if (next) older.set("before", String(next));
 
   return (
@@ -34,7 +35,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         title={t("nav.activity")}
         description={t("act.description")}
         actions={
-          <a href="/api/export/activity" className="btn btn-ghost" download>
+          <a href={csv} className="btn btn-ghost" download>
             <Download size={16} /> CSV
           </a>
         }

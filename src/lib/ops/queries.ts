@@ -1,9 +1,10 @@
-import { and, asc, count, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { apiTokens, documents, notifications, reminders, runbooks, runs, sheets, tasks, users } from "@/db/schema";
 import { visibleTo } from "@/lib/knowledge/access";
 import { TASK_STATUSES } from "@/lib/ops/options";
 import { PAGE_SIZE, paged, type Slice } from "@/lib/paging";
+import { ringsAt } from "@/lib/queries";
 import type { SectionKey } from "@/lib/sections";
 import { like } from "@/lib/sql";
 
@@ -14,7 +15,7 @@ type TaskStatus = (typeof TASK_STATUSES)[number];
 
 function taskFilters(filter: TaskFilter): SQL | undefined {
   const filters: SQL[] = [];
-  if (filter.q?.trim()) filters.push(or(ilike(tasks.title, like(filter.q)), ilike(tasks.ref, like(filter.q)), ilike(tasks.externalRef, like(filter.q)))!);
+  if (filter.q?.trim()) filters.push(or(...[tasks.title, tasks.description, tasks.ref, tasks.externalRef].map((column) => ilike(column, like(filter.q!))))!);
   if (filter.kind && filter.kind !== "all") filters.push(eq(tasks.kind, filter.kind));
   if (filter.assignee === "none") filters.push(isNull(tasks.assigneeId));
   else if (filter.assignee && Number.isInteger(Number(filter.assignee))) filters.push(eq(tasks.assigneeId, Number(filter.assignee)));
@@ -81,7 +82,7 @@ export type Recent = { section: "runbooks" | "documents" | "notes" | "sheets"; t
 /** Everything the front page shows. It asks only for the sections this person may open. */
 export async function getDeck(userId: number, open: ReadonlySet<SectionKey>) {
   const when = <T,>(section: SectionKey, query: () => PromiseLike<T[]>): PromiseLike<T[]> => (open.has(section) ? query() : Promise.resolve([]));
-  const [running, work, alarms, books, texts, tables] = await Promise.all([
+  const [running, work, unowned, alarms, books, texts, tables] = await Promise.all([
     when("runbooks", () =>
       db
         .select({ id: runs.id, steps: runs.steps, startedAt: runs.startedAt, startedByName: runs.startedByName, title: runbooks.title, slug: runbooks.slug })
@@ -100,12 +101,21 @@ export async function getDeck(userId: number, open: ReadonlySet<SectionKey>) {
         .orderBy(sql`${tasks.dueAt} asc nulls last`, tasks.priority)
         .limit(12),
     ),
+    // Late or urgent work that belongs to nobody is on no one's own list, so it is shown to everybody.
+    when("tasks", () =>
+      db
+        .select({ id: tasks.id, ref: tasks.ref, title: tasks.title, priority: tasks.priority, dueAt: tasks.dueAt })
+        .from(tasks)
+        .where(and(ne(tasks.status, "done"), isNull(tasks.assigneeId), or(eq(tasks.priority, "p1"), lt(tasks.dueAt, new Date()))))
+        .orderBy(sql`${tasks.dueAt} asc nulls last`, tasks.priority)
+        .limit(6),
+    ),
     when("reminders", () =>
       db
-        .select({ id: reminders.id, title: reminders.title, dueAt: sql<Date>`coalesce(${reminders.snoozedUntil}, ${reminders.dueAt})`.mapWith(reminders.dueAt) })
+        .select({ id: reminders.id, title: reminders.title, dueAt: ringsAt })
         .from(reminders)
         .where(and(eq(reminders.userId, userId), isNull(reminders.doneAt)))
-        .orderBy(sql`coalesce(${reminders.snoozedUntil}, ${reminders.dueAt})`)
+        .orderBy(ringsAt)
         .limit(6),
     ),
     when("runbooks", () => db.select({ title: runbooks.title, slug: runbooks.slug, updatedAt: runbooks.updatedAt }).from(runbooks).orderBy(desc(runbooks.updatedAt)).limit(RECENT)),
@@ -126,7 +136,7 @@ export async function getDeck(userId: number, open: ReadonlySet<SectionKey>) {
   ]
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
     .slice(0, RECENT);
-  return { running, tasks: work, reminders: alarms, recent };
+  return { running, tasks: work, unowned, reminders: alarms, recent };
 }
 
 /* ---------------------------------------------------------------- pulse */
@@ -149,7 +159,7 @@ export async function getPulse(userId: number, open: ReadonlySet<SectionKey>) {
         (select concat(count(*), max(updated_at)) from documents where visibility = 'team' or owner_id = ${userId}),
         (select concat(count(*), max(updated_at)) from sheets where visibility = 'team' or owner_id = ${userId}),
         (select concat(count(*), max(id)) from files where listed),
-        (select concat(count(*), max(notified_at), max(done_at), max(snoozed_until)) from reminders where user_id = ${userId}),
+        (select md5(string_agg(concat_ws(' ', id, title, notes, due_at, notified_at, done_at, snoozed_until), '|' order by id)) from reminders where user_id = ${userId}),
         (select concat(count(*), max(completed_at), string_agg(steps::text, '' order by id)) from runs where status = 'running' or completed_at > now() - interval '1 hour')
       )) as stamp
   `);

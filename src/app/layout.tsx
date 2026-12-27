@@ -8,7 +8,7 @@ import "./globals.css";
 import { resolveLocale } from "@/lib/i18n";
 import { DENSITIES, EFFECTS } from "@/lib/preferences";
 import { getSettings } from "@/lib/settings";
-import { DENSITY_COOKIE, EFFECTS_COOKIE, THEME_SCRIPT } from "@/lib/theme";
+import { DENSITY_COOKIE, EFFECTS_COOKIE, THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { workspaceName } = await getSettings();
@@ -24,11 +24,16 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  themeColor: "#0b0d10",
-  width: "device-width",
-  initialScale: 1,
-};
+/** The bar of a phone browser takes the colour of the page: --color-canvas of the chosen theme. */
+export async function generateViewport(): Promise<Viewport> {
+  const theme = (await cookies()).get(THEME_COOKIE)?.value;
+  const [day, night] = ["#f6f7f8", "#0a0c0f"];
+  return {
+    themeColor: theme === "auto" ? [{ media: "(prefers-color-scheme: light)", color: day }, { media: "(prefers-color-scheme: dark)", color: night }] : theme === "day" ? day : night,
+    width: "device-width",
+    initialScale: 1,
+  };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [locale, jar, settings] = await Promise.all([resolveLocale(), cookies(), getSettings()]);

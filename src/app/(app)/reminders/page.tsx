@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Pager } from "@/components/pager";
-import { NewReminder, ReminderRow } from "@/components/reminder-manager";
+import { NewReminder, ReminderRow, ReopenReminder } from "@/components/reminder-manager";
 import { Time } from "@/components/time";
 import { SectionTabs } from "@/components/section-tabs";
 import { EmptyState, PageHeader, Panel, PanelHeader } from "@/components/ui";
@@ -54,9 +54,10 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
           <PanelHeader title={t("rem.done")} />
           <ul className="divide-y divide-line">
             {done.rows.map((reminder) => (
-              <li key={reminder.id} className="flex items-center gap-4 px-4 py-2.5 text-[14px] text-muted">
+              <li key={reminder.id} className="flex items-center gap-3 py-1.5 pl-4 pr-2 text-[14px] text-muted">
                 <span className="min-w-0 flex-1 truncate line-through">{reminder.title}</span>
                 <Time value={reminder.doneAt} />
+                {canManage ? <ReopenReminder id={reminder.id} /> : null}
               </li>
             ))}
           </ul>

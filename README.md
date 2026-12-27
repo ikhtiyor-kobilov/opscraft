@@ -12,7 +12,7 @@ Postgres, no telemetry. The interface is in Uzbek, English and Russian.
 | | |
 | --- | --- |
 | ![Overview](docs/screenshots/overview.webp) | ![The same in the light theme](docs/screenshots/overview-light.webp) |
-| **Overview.** Your tasks and reminders, and what has changed | **Light theme.** Or follow the system |
+| **Overview.** Your tasks and reminders, finished from here, and urgent work nobody has taken | **Light theme.** Or follow the system |
 | ![Task board](docs/screenshots/tasks.webp) | ![A runbook being carried out](docs/screenshots/runbook.webp) |
 | **Tasks.** Priorities, deadlines, an assignee | **Runbooks.** Steps become a checklist with a record |
 | ![Documents](docs/screenshots/documents.webp) | ![A table](docs/screenshots/table.webp) |
@@ -31,9 +31,9 @@ Postgres, no telemetry. The interface is in Uzbek, English and Russian.
 
 | Section | What it does |
 | --- | --- |
-| **Tasks** | A board with priorities, deadlines and an assignee. Personal **reminders** are a tab of it |
+| **Tasks** | A board with priorities, deadlines and an assignee. A card is moved with the mouse, the keyboard or a finger. Personal **reminders** are a tab of it |
 | **Runbooks** | Markdown with versions and templates. Every `- [ ] step` becomes a checklist that records who did what and when |
-| **Documents** | Guides in folders, with versions and a print view |
+| **Documents** | Guides in folders, with versions that can be brought back and a print view |
 | **Notes** | Quick notes with pictures, private or shared with the team |
 | **Tables** | Filled in like Excel, with import from and export to `.xlsx` |
 | **Files** | Shared pictures and files, up to 10 MB each |
@@ -183,7 +183,9 @@ under `prefers-reduced-motion`, lowers its resolution or stops on slow machines,
 switched off for the workspace or for one person. Dark is the default; light and "like the system" are
 in *My settings*.
 
-Keyboard: `Ctrl K` or `/` searches. `Shift` with D, T, N or R opens the overview, tasks, notes or runbooks.
+Keyboard: `Ctrl K`, `/` or `?` opens the search, which shows the letters below next to each page.
+With `Shift`: D overview, T tasks, E reminders, R runbooks, H documents, N notes, J tables, F files.
+The letters are places on the keyboard, so they also work on a Russian layout.
 
 ## Licence
 

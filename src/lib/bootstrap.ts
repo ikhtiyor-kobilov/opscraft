@@ -49,7 +49,7 @@ async function runBootstrap() {
       accent: "cyan",
       locale: "uz",
       timezone: defaultTimeZone(),
-      passwordHash: hashPassword(adminPassword),
+      passwordHash: await hashPassword(adminPassword),
       mustChangePassword: !configured || issues.length > 0,
     })
     .onConflictDoNothing()

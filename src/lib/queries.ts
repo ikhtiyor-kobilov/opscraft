@@ -1,8 +1,10 @@
 import { and, asc, count, desc, eq, ilike, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { cache } from "react";
 import { db } from "@/db";
 import { TRACKS } from "@/lib/ops/options";
 import { paged, type Slice } from "@/lib/paging";
 import { like, oneOf } from "@/lib/sql";
+import { isId } from "@/lib/utils";
 import { activityLog, reminders, runbookRevisions, runbookStatusEnum, runbooks, runs, users } from "@/db/schema";
 
 export async function listRunbooks(params: {
@@ -52,7 +54,8 @@ export async function listRunbooks(params: {
     .offset(offset));
 }
 
-export async function getRunbook(slug: string) {
+/** Asked for by the page and by its tab title, read once. */
+export const getRunbook = cache(async (slug: string) => {
   const rows = await db
     .select({
       runbook: runbooks,
@@ -67,11 +70,11 @@ export async function getRunbook(slug: string) {
 
   const [revisions, runHistory] = await Promise.all([
     db
-      .select()
+      .select({ id: runbookRevisions.id, version: runbookRevisions.version, note: runbookRevisions.note, editorName: runbookRevisions.editorName, createdAt: runbookRevisions.createdAt })
       .from(runbookRevisions)
       .where(eq(runbookRevisions.runbookId, row.runbook.id))
       .orderBy(desc(runbookRevisions.version))
-      .limit(10),
+      .limit(30),
     db
       .select({
         id: runs.id,
@@ -83,17 +86,24 @@ export async function getRunbook(slug: string) {
       })
       .from(runs)
       .where(eq(runs.runbookId, row.runbook.id))
-      .orderBy(desc(runs.startedAt))
+      // The run in progress comes first, however many have been finished since it began.
+      .orderBy(sql`(${runs.status} = 'running') desc`, desc(runs.startedAt))
       .limit(5),
   ]);
 
   return { ...row, revisions, runHistory };
+});
+
+export async function getRunbookRevision(runbookId: number, version: number) {
+  if (!isId(version)) return null;
+  const [row] = await db.select().from(runbookRevisions).where(and(eq(runbookRevisions.runbookId, runbookId), eq(runbookRevisions.version, version))).limit(1);
+  return row ?? null;
 }
 
 const ACTIVITY_PAGE = 100;
 
 /** One page of the audit trail, newest first. `before` is the id the previous page ended on. */
-export async function listActivity(params: { q?: string; actor?: string; entity?: string; before?: string }) {
+export async function listActivity(params: { q?: string; actor?: string; entity?: string; before?: string }, size = ACTIVITY_PAGE) {
   const before = Number(params.before);
   const actorId = Number(params.actor);
   const rows = await db
@@ -109,9 +119,12 @@ export async function listActivity(params: { q?: string; actor?: string; entity?
       ),
     )
     .orderBy(desc(activityLog.id))
-    .limit(ACTIVITY_PAGE + 1);
-  return { rows: rows.slice(0, ACTIVITY_PAGE), next: rows.length > ACTIVITY_PAGE ? rows[ACTIVITY_PAGE - 1]!.entry.id : null };
+    .limit(size + 1);
+  return { rows: rows.slice(0, size), next: rows.length > size ? rows[size - 1]!.entry.id : null };
 }
+
+/** When a reminder is next due: a snoozed one waits for its new time. */
+export const ringsAt = sql<Date>`coalesce(${reminders.snoozedUntil}, ${reminders.dueAt})`.mapWith(reminders.dueAt);
 
 export async function listReminders(userId: number, openSlice: Slice = {}, doneSlice: Slice = {}) {
   const isOpen = and(eq(reminders.userId, userId), isNull(reminders.doneAt));
@@ -131,7 +144,7 @@ export async function listReminders(userId: number, openSlice: Slice = {}, doneS
       .from(reminders)
       .innerJoin(users, eq(users.id, reminders.userId))
       .where(isOpen)
-      .orderBy(reminders.dueAt, reminders.id)
+      .orderBy(ringsAt, reminders.id)
       .limit(limit)
       .offset(offset)),
     paged(doneSlice, db.select({ total: count() }).from(reminders).where(isDone), (limit, offset) => db
@@ -143,7 +156,7 @@ export async function listReminders(userId: number, openSlice: Slice = {}, doneS
       })
       .from(reminders)
       .where(isDone)
-      .orderBy(desc(reminders.dueAt), desc(reminders.id))
+      .orderBy(desc(reminders.doneAt), desc(reminders.id))
       .limit(limit)
       .offset(offset)),
   ]);

@@ -1,9 +1,6 @@
-import { desc } from "drizzle-orm";
-import { db } from "@/db";
-import { activityLog } from "@/db/schema";
 import { apiError, withAuth } from "@/lib/api";
 import { toCsv } from "@/lib/csv";
-import { listRunbooks } from "@/lib/queries";
+import { listActivity, listRunbooks } from "@/lib/queries";
 import { listTasks } from "@/lib/ops/queries";
 import { EXPORT_SIZE } from "@/lib/paging";
 import { hasPermission } from "@/lib/rbac";
@@ -26,7 +23,7 @@ export const GET = withAuth(async ({ user, request, params }) => {
     },
     activity: {
       columns: ["createdAt", "actorName", "verb", "entity", "entityId", "summary"],
-      rows: () => db.select().from(activityLog).orderBy(desc(activityLog.id)).limit(EXPORT_SIZE),
+      rows: async () => (await listActivity(query, EXPORT_SIZE)).rows.map(({ entry }) => entry),
     },
   };
   const kind = String(params.kind);

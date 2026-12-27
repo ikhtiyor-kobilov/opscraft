@@ -10,7 +10,7 @@ import { teamInputSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-/** Everybody else gets names from /api/options; emails and sign-in details stay here. */
+/** Emails and sign-in details, so only for those who manage the team. */
 export const GET = withPermission("team:manage", async () => json({ team: await listTeam() }));
 
 const ACCENTS = teamInputSchema.shape.accent.unwrap().options;
@@ -41,7 +41,7 @@ export const POST = withPermission("team:manage", async ({ user, request }) => {
       team: input.team ?? null,
       accent: input.accent ?? (await freeAccent()),
       timezone: defaultTimeZone(),
-      passwordHash: hashPassword(input.password),
+      passwordHash: await hashPassword(input.password),
       mustChangePassword: true,
     })
     .returning({ id: users.id, email: users.email, name: users.name, role: users.role });

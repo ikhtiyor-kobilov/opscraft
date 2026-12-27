@@ -1,4 +1,5 @@
-import { randomBytes, createHash, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, createHash, scrypt, timingSafeEqual, type BinaryLike, type ScryptOptions } from "node:crypto";
+import { promisify } from "node:util";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -27,25 +28,20 @@ const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
 /* ------------------------------------------------------------- passwords */
 
-export function hashPassword(password: string) {
+// Off the main thread: a password takes tens of milliseconds, and nobody else should wait for a sign-in.
+const derive = promisify<BinaryLike, BinaryLike, number, ScryptOptions, Buffer>(scrypt);
+
+export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
-  const derived = scryptSync(password, salt, SCRYPT.keylen, {
-    N: SCRYPT.N,
-    r: SCRYPT.r,
-    p: SCRYPT.p,
-  }).toString("hex");
+  const derived = (await derive(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p })).toString("hex");
   return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt}$${derived}`;
 }
 
-export function verifyPassword(password: string, stored: string) {
+export async function verifyPassword(password: string, stored: string) {
   const parts = stored.split("$");
   if (parts.length !== 6 || parts[0] !== "scrypt") return false;
   const [, n, r, p, salt, hash] = parts;
-  const derived = scryptSync(password, salt, hash.length / 2, {
-    N: Number(n),
-    r: Number(r),
-    p: Number(p),
-  });
+  const derived = await derive(password, salt, hash.length / 2, { N: Number(n), r: Number(r), p: Number(p) });
   const expected = Buffer.from(hash, "hex");
   if (expected.length !== derived.length) return false;
   return timingSafeEqual(derived, expected);
@@ -214,7 +210,11 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     return null;
   }
   if (!row.lastActiveAt || Date.now() - row.lastActiveAt.getTime() > TOUCH_INTERVAL_MS) {
-    await db.update(sessions).set({ lastActiveAt: new Date() }).where(eq(sessions.id, sessionId));
+    const now = new Date();
+    await Promise.all([
+      db.update(sessions).set({ lastActiveAt: now }).where(eq(sessions.id, sessionId)),
+      db.update(users).set({ lastSeenAt: now }).where(eq(users.id, row.id)),
+    ]);
   }
   return { user: toSessionUser(row), via: "session", readOnly: false };
 });

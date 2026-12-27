@@ -37,14 +37,14 @@ describe("localizeRecord", () => {
   });
 
   it("translates the values the system stores, and copies the ones people type", () => {
-    expect(show("moved task TSK-1004 to in progress", "uz")).toBe("TSK-1004 vazifasi holatini o'zgartirdi: Jarayonda");
+    expect(show("moved task TSK-1004 to in progress", "uz")).toBe("TSK-1004 vazifasi holatini o‘zgartirdi: Jarayonda");
     expect(show("granted runbook:publish for editor", "uz")).toBe("Yetakchi muhandis roliga huquq berdi: Runbookni nashr qilish");
     expect(show("api-2 qayta ishga tushdi.", "uz")).toBe("api-2 qayta ishga tushdi.");
   });
 
   it("prefers the more specific sentence", () => {
     expect(show("created runbook “DNS: qayta yuklash”", "uz")).toBe("“DNS: qayta yuklash” runbookini yaratdi");
-    expect(show("deleted TSK-1003: EOS", "uz")).toBe("TSK-1003 vazifasini o'chirdi: EOS");
+    expect(show("deleted TSK-1003: EOS", "uz")).toBe("TSK-1003 vazifasini o‘chirdi: EOS");
   });
 
   it("has a translation for every text the code writes", () => {

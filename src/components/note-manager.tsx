@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FileText, KanbanSquare, Loader2, Lock, Pin, PinOff, Users } from "lucide-react";
 import { useConsole } from "@/components/console-context";
 import { ActionButton, ErrorNote, useAction, useToast } from "@/components/form";
+import { useUnsaved } from "@/components/hooks";
 import { useI18n } from "@/components/i18n-provider";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Time } from "@/components/time";
@@ -20,13 +21,16 @@ export function NoteComposer() {
   const { t } = useI18n();
   const { run, pending, error } = useAction();
   const [body, setBody] = useState("");
+  // "New note" in the menu leads here with ?new=1, and the box is the form.
+  const asked = useSearchParams().has("new");
+  useUnsaved(body.trim() !== "");
   const save = () => {
     if (!body.trim() || pending) return;
     void run("/api/notes", { method: "POST", body: { body } }, { toast: t("note.saved"), then: () => setBody("") });
   };
   return (
     <div className="panel overflow-hidden">
-      <MarkdownEditor value={body} onChange={setBody} label={t("note.new")} placeholder={t("note.placeholder")} minHeight={84} onSubmit={save} className="border-0" />
+      <MarkdownEditor key={String(asked)} autoFocus={asked} value={body} onChange={setBody} label={t("note.new")} placeholder={t("note.placeholder")} minHeight={84} onSubmit={save} className="border-0" />
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-3 py-2.5">
         <span className="text-[13px] text-muted">{t("note.privateHint")}</span>
         <button type="button" onClick={save} disabled={pending || !body.trim()} className="btn btn-primary btn-sm">

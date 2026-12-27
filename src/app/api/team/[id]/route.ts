@@ -40,7 +40,7 @@ export const PATCH = withPermission("team:manage", async ({ user, request, param
       team: input.team,
       active: input.active,
       accent: input.accent,
-      ...(input.password ? { passwordHash: hashPassword(input.password), mustChangePassword: current.id !== user.id } : {}),
+      ...(input.password ? { passwordHash: await hashPassword(input.password), mustChangePassword: current.id !== user.id } : {}),
       ...(input.resetTotp
         ? { totpEnabled: false, totpSecret: null, totpBackupCodes: [] }
         : {}),

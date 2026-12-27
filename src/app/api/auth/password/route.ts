@@ -21,7 +21,7 @@ export const PATCH = withAuth(async ({ user, request }) => {
   const account = rows[0];
   if (!account) return apiError("Account not found", 404);
 
-  if (!verifyPassword(input.currentPassword, account.passwordHash)) {
+  if (!(await verifyPassword(input.currentPassword, account.passwordHash))) {
     return apiError("Current password is incorrect", 400);
   }
 
@@ -33,7 +33,7 @@ export const PATCH = withAuth(async ({ user, request }) => {
 
   // Whoever got in with the old password may have left a token behind, so tokens end with the sessions.
   const current = await currentSessionId();
-  const passwordHash = hashPassword(input.newPassword);
+  const passwordHash = await hashPassword(input.newPassword);
   await db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash, mustChangePassword: false }).where(eq(users.id, user.id));
     await tx.delete(sessions).where(and(eq(sessions.userId, user.id), current ? ne(sessions.id, current) : undefined));

@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/dictionaries";
 import type { PaperKind } from "@/lib/knowledge/options";
+import { uzbek } from "@/lib/uzbek";
 
 /** Starting points for a document: what each kind should answer, in the writer's language. */
 type Texts = Record<Locale, string>;
@@ -41,5 +42,6 @@ const TEMPLATES: Template[] = [
 export type PaperTemplate = { kind: PaperKind; title: string; summary: string; body: string };
 
 export function paperTemplates(locale: Locale): PaperTemplate[] {
-  return TEMPLATES.map(({ kind, title, summary, body }) => ({ kind, title: title[locale], summary: summary[locale], body: body[locale] }));
+  const say = (text: Texts) => (locale === "uz" ? uzbek(text.uz) : text[locale]);
+  return TEMPLATES.map(({ kind, title, summary, body }) => ({ kind, title: say(title), summary: say(summary), body: say(body) }));
 }

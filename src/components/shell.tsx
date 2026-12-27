@@ -40,6 +40,7 @@ import { SECTION_GROUPS, menuSections, sectionFamily, type SectionGroup, type Se
 import type { Density, Effects } from "@/lib/preferences";
 import { SIDEBAR_COOKIE, applyLook, applyTheme, type Theme } from "@/lib/theme";
 import { formatInZone } from "@/lib/time";
+import { plain } from "@/lib/uzbek";
 import { cn } from "@/lib/utils";
 
 const ICON = 17;
@@ -150,8 +151,11 @@ function useCreate(): { href: string; label: string; section: SectionKey }[] {
   const { open, can } = useConsole();
   const all: { section: SectionKey; can: boolean; href: string; label: string }[] = [
     { section: "tasks", can: can.task, href: "/tasks?new=1", label: t("tk.new") },
-    { section: "runbooks", can: can.runbook, href: "/runbooks/new", label: t("rb.new") },
+    { section: "reminders", can: can.reminder, href: "/reminders?new=1", label: t("rem.new") },
+    { section: "notes", can: can.note, href: "/notes?new=1", label: t("note.new") },
     { section: "documents", can: can.document, href: "/documents/new", label: t("doc.new") },
+    { section: "runbooks", can: can.runbook, href: "/runbooks/new", label: t("rb.new") },
+    { section: "sheets", can: can.sheet, href: "/sheets?new=1", label: t("sh.new") },
   ];
   return all.filter((item) => item.can && open.has(item.section));
 }
@@ -163,9 +167,9 @@ function CreateMenu() {
   const ref = useDismiss(useCallback(() => setOpen(false), []), open);
   if (items.length === 0) return null;
   return (
-    <div className="relative max-sm:hidden" ref={ref}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="btn btn-primary">
-        <Plus size={ICON} /> {t("common.create")}
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="btn btn-ghost max-sm:px-2.5">
+        <Plus size={ICON} /> <span className="max-sm:sr-only">{t("common.create")}</span>
       </button>
       {open ? (
         <div className="panel panel-solid absolute right-0 z-40 mt-2 w-64 animate-pop p-1.5">
@@ -360,12 +364,16 @@ function UserMenu({ user, roleLabel, initialTheme }: { user: SessionUser; roleLa
 
 /* --------------------------------------------------------------- palette */
 
-type Shortcut = { letter: string; href: string; label: string; section?: SectionKey };
+type Shortcut = { letter: string; href: string; section?: SectionKey };
 const SHORTCUTS: Shortcut[] = [
-  { letter: "D", href: "/", label: "nav.deck" },
-  { letter: "R", href: "/runbooks", label: "nav.runbooks", section: "runbooks" },
-  { letter: "T", href: "/tasks", label: "nav.tasks", section: "tasks" },
-  { letter: "N", href: "/notes", label: "nav.notes", section: "notes" },
+  { letter: "D", href: "/" },
+  { letter: "T", href: "/tasks", section: "tasks" },
+  { letter: "E", href: "/reminders", section: "reminders" },
+  { letter: "R", href: "/runbooks", section: "runbooks" },
+  { letter: "H", href: "/documents", section: "documents" },
+  { letter: "N", href: "/notes", section: "notes" },
+  { letter: "J", href: "/sheets", section: "sheets" },
+  { letter: "F", href: "/files", section: "files" },
 ];
 
 /** Only the shortcuts that lead somewhere this person may go. */
@@ -379,7 +387,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { shown: openKeys } = useConsole();
   const sections = useNavigation();
-  const shortcuts = useShortcuts();
+  const letters = new Map(useShortcuts().map(({ href, letter }) => [href, letter]));
   const create = useCreate();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; hits: SearchHit[] }>({ query: "", hits: [] });
@@ -410,7 +418,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   }, [text]);
 
   const named = (kind: string, items: { href: string; label: string }[]) =>
-    items.filter((item) => item.label.toLowerCase().includes(text.toLowerCase())).map((item) => ({ key: `${kind}${item.href}`, href: item.href, title: item.label, hint: null as string | null, kind }));
+    items.filter((item) => plain(item.label).includes(plain(text))).map((item) => ({ key: `${kind}${item.href}`, href: item.href, title: item.label, hint: null as string | null, kind }));
   const pages = [
     ...named("page", [...sections.flatMap((section) => section.items), ...[...openKeys].filter((key) => sectionFamily(key)[0] !== key).map((key) => ({ href: `/${key}`, label: t(`nav.${key}`) }))]),
     ...named("action", create),
@@ -475,18 +483,30 @@ function Palette({ onClose }: { onClose: () => void }) {
               <span className={cn("label w-20 shrink-0 truncate", index === active && "text-accent-ink")}>{t(`cmd.kind.${row.kind}`)}</span>
               <span className="min-w-0 flex-1 truncate text-[14px]">{row.title}</span>
               {row.hint ? <span className={cn("figure shrink-0 text-[12px]", index !== active && "text-muted")}>{row.hint}</span> : null}
+              {row.kind === "page" && letters.has(row.href) ? (
+                <span className="shrink-0 max-sm:hidden">
+                  <Kbd>Shift {letters.get(row.href)}</Kbd>
+                </span>
+              ) : null}
             </button>
           </li>
         ))}
         {rows.length === 0 && !searching ? <li className="px-3 py-6 text-[14px] text-muted">{t("cmd.noMatch", { query: text })}</li> : null}
       </ul>
-      <div className="hidden flex-wrap gap-x-5 gap-y-1.5 border-t border-line px-4 py-2.5 text-[13px] text-muted sm:flex">
-        {shortcuts.map(({ letter, label }) => (
-          <span key={letter}>
-            <Kbd>Shift {letter}</Kbd> {t(label)}
-          </span>
-        ))}
-      </div>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line px-4 py-2.5 text-[13px] text-muted max-sm:hidden">
+        <span>
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> {t("cmd.move")}
+        </span>
+        <span>
+          <Kbd>Enter</Kbd> {t("cmd.open")}
+        </span>
+        <span>
+          <Kbd>Esc</Kbd> <span className="lowercase">{t("common.close")}</span>
+        </span>
+        <span className="ml-auto">
+          <Kbd>?</Kbd> {t("cmd.help")}
+        </span>
+      </p>
     </dialog>
   );
 }
@@ -541,7 +561,8 @@ function Frame({ user, roleLabel, theme, collapsed, effects, workspaceName, chil
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      // Physical keys, so the shortcuts also work on a Russian or Uzbek layout.
+      if ((event.metaKey || event.ctrlKey) && event.code === "KeyK") {
         event.preventDefault();
         setPalette(true);
         return;
@@ -549,13 +570,12 @@ function Frame({ user, roleLabel, theme, collapsed, effects, workspaceName, chil
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable], dialog")) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "/") {
+      if (event.key === "/" || event.key === "?") {
         event.preventDefault();
         setPalette(true);
         return;
       }
       if (!event.shiftKey) return;
-      // Physical key, so the shortcuts also work on a Russian or Uzbek layout.
       const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
       const shortcut = shortcuts.find((candidate) => candidate.letter === letter);
       if (shortcut) {

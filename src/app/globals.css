@@ -264,7 +264,7 @@
   .tab { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 8px 1px; border-bottom: 2px solid transparent; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--color-muted); transition: border-color 0.15s, color 0.15s; }
   .tab:hover { color: var(--color-ink); }
   .tab:focus-visible { outline-offset: -2px; }
-  .tab[aria-current="page"] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
+  .tab:is([aria-current="page"], [aria-pressed="true"]) { color: var(--color-ink); border-bottom-color: var(--color-accent); }
 
   /* A meter: how full, how far, how much is left. The number always stands next to it. */
   .meter { display: block; height: 5px; overflow: hidden; border-radius: 99px; background: color-mix(in oklab, var(--color-ink) 11%, transparent); }
@@ -288,7 +288,7 @@
 
   /* -------------------------------------------------------- front page */
 
-  /* A band of light above the panels. The words start under it, so they never stand on the light. */
+  /* A thin band of light above the panels. The words start under it, so they never stand on the light. */
   .deck-hero {
     --sky: 0px;
     position: relative;
@@ -307,7 +307,7 @@
     .deck-hero > :is(.scene, .aurora) { display: none; }
   }
   @media (min-width: 640px) {
-    .deck-hero { --sky: clamp(76px, 8vw, 116px); margin-inline: -24px; padding-inline: 24px; }
+    .deck-hero { --sky: 34px; margin-inline: -24px; padding-inline: 24px; }
   }
 
   /* ---------------------------------------------------------- 3D scene */
@@ -595,7 +595,7 @@
 
   /* Fingers need more room than a mouse pointer, and iOS zooms into smaller text. */
   @media (pointer: coarse) {
-    .btn, .input, .nav-item { min-height: 44px; }
+    .btn, .input, .nav-item, .tab { min-height: 44px; }
     .btn-sm { min-height: 40px; }
     .input { font-size: 16px; }
     input[type="checkbox"] { position: relative; }
@@ -698,7 +698,7 @@
 [data-density="compact"] main .divide-y > li > a { padding-block: 7px; }
 [data-density="compact"] main.enter { padding-block: 14px; }
 @media (min-width: 640px) {
-  [data-density="compact"] .deck-hero { --sky: 56px; }
+  [data-density="compact"] .deck-hero { --sky: 14px; }
 }
 [data-effects="off"] .deck-hero { --sky: 0px; }
 

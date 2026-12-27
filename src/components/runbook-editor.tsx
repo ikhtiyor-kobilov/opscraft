@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Loader2 } from "lucide-react";
 import { ErrorNote, Field, useAction } from "@/components/form";
+import { useUnsaved } from "@/components/hooks";
 import { useI18n } from "@/components/i18n-provider";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { TrackIcon } from "@/components/track";
@@ -60,12 +61,7 @@ export function RunbookEditor({ runbook, categories, canPublish, initial, track,
       estimatedMinutes: draft.estimatedMinutes,
     });
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsaved(dirty);
 
   const save = () =>
     void run<{ runbook: { slug: string } }>(

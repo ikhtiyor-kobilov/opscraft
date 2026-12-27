@@ -62,18 +62,15 @@ export async function getSettings(force = false): Promise<AppSettings> {
   const cached = globalForSettings.__opscraftSettings;
   if (!force && cached && Date.now() - cached.at < 5_000) return cached.value;
 
-  let value: AppSettings = DEFAULT_APP_SETTINGS;
   try {
     const rows = await db.select().from(settings).where(eq(settings.key, SETTINGS_KEY)).limit(1);
-    if (rows[0]) {
-      value = readStored(rows[0].value);
-    }
+    const value = readStored(rows[0]?.value);
+    globalForSettings.__opscraftSettings = { value, at: Date.now() };
+    return value;
   } catch {
-    /* database not ready — defaults are safe */
+    // What was read last stays in force: the defaults would reopen sections an administrator has closed.
+    return cached?.value ?? DEFAULT_APP_SETTINGS;
   }
-
-  globalForSettings.__opscraftSettings = { value, at: Date.now() };
-  return value;
 }
 
 type SettingsPatch = Partial<Omit<AppSettings, "sections" | "telegram">> & { sections?: Partial<SectionAccess>; telegram?: Partial<TelegramSettings> };
@@ -104,8 +101,8 @@ export async function updateSettings(patch: SettingsPatch): Promise<AppSettings>
     return merged;
   });
 
-  globalForSettings.__opscraftSettings = undefined;
-  return getSettings(true);
+  globalForSettings.__opscraftSettings = { value: next, at: Date.now() };
+  return next;
 }
 
 /** The sections this role may open right now. */

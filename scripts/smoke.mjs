@@ -109,6 +109,8 @@ async function access(admin) {
 
   const foreign = await admin.call("/api/tasks", { method: "POST", origin: "https://evil.example.com", body: { title: "cross-origin" } });
   check("cross-origin writes are blocked", foreign.status === 403, foreign.status);
+  const pushedOut = await admin.call("/api/auth/logout", { method: "POST", origin: "https://evil.example.com" });
+  check("another site cannot sign anybody out", pushedOut.status === 403 && (await admin.get("/api/tasks")).status === 200, pushedOut.status);
   return true;
 }
 
@@ -194,8 +196,12 @@ async function runbookFlow(admin) {
   const listed = async (track) => (await admin.get(`/api/runbooks?track=${track}`)).json?.runbooks?.some((row) => row.id === runbook.id);
   check("runbook is listed under its own track only", (await listed("sre")) === true && (await listed("devops")) === false);
   check("an unknown track is refused", (await admin.patch(`/api/runbooks/${runbook.id}`, { track: "network" })).status === 422);
-  const run = await admin.post("/api/runs", { runbookId: runbook.id });
+  await admin.patch(`/api/runbooks/${runbook.id}`, { status: "draft" });
+  check("a draft cannot be run", (await admin.post("/api/runs", { runbookId: runbook.id })).status === 422);
+  await admin.patch(`/api/runbooks/${runbook.id}`, { status: "published" });
+  const [run, second] = await Promise.all([admin.post("/api/runs", { runbookId: runbook.id }), admin.post("/api/runs", { runbookId: runbook.id })]);
   check("run starts with the steps of the text", run.json?.run?.steps?.length === 2, run.json);
+  check("two people pressing start share one run", run.json?.run?.id === second.json?.run?.id, [run.json?.run?.id, second.json?.run?.id]);
   if (run.json?.run) {
     for (const stepIndex of [0, 1]) await admin.patch(`/api/runs/${run.json.run.id}`, { stepIndex, done: true });
     const finished = await admin.patch(`/api/runs/${run.json.run.id}`, { status: "completed" });
@@ -210,7 +216,7 @@ async function runbookFlow(admin) {
 }
 
 async function workFlow(admin) {
-  const made = await admin.post("/api/tasks", { title: `Smoke task ${stamp}`, priority: "p2", dueAt: inMinutes(60) });
+  const made = await admin.post("/api/tasks", { title: `Smoke task ${stamp}`, description: `ro‘yxat ${stamp}`, priority: "p2", dueAt: inMinutes(60) });
   const task = made.json?.task;
   if (check("task is created", made.status === 201 && task?.ref, made.json)) {
     check("an unknown field is refused, not ignored", (await admin.patch(`/api/tasks/${task.id}`, { incidentId: 1 })).status === 422);
@@ -218,12 +224,22 @@ async function workFlow(admin) {
     const done = await admin.patch(`/api/tasks/${task.id}`, { status: "done" });
     check("edits of different fields all stay, and the task is finished", done.json?.task?.status === "done" && done.json.task.priority === "p1" && done.json.task.externalRef === "OPS-1", done.json);
     check("search finds the task", (await admin.get(`/api/search?q=${encodeURIComponent(`Smoke task ${stamp}`)}`)).json?.results?.some((hit) => hit.kind === "task"));
+    check("search reads the description, whichever apostrophe is typed", (await admin.get(`/api/search?q=${encodeURIComponent(`ro'yxat ${stamp}`)}`)).json?.results?.some((hit) => hit.kind === "task"));
+    check("the audit export takes the filters of its page", (await admin.get(`/api/export/activity?q=${stamp}`)).text.trim().split("\n").slice(1).every((line) => line.includes(stamp)));
     check("task is removed", (await admin.remove(`/api/tasks/${task.id}`)).status === 200);
   }
 
   const reminder = await admin.post("/api/reminders", { title: "Smoke reminder", dueAt: inMinutes(600) });
   check("reminder is set", reminder.status === 201, reminder.json);
-  if (reminder.json?.reminder) await admin.remove(`/api/reminders/${reminder.json.reminder.id}`);
+  if (reminder.json?.reminder) {
+    const url = `/api/reminders/${reminder.json.reminder.id}`;
+    const isOpen = async () => (await admin.get("/api/reminders")).json?.open?.some((row) => row.id === reminder.json.reminder.id);
+    await admin.patch(url, { done: true });
+    const closed = await isOpen();
+    await admin.patch(url, { done: false });
+    check("a finished reminder can be reopened", closed === false && (await isOpen()) === true);
+    await admin.remove(url);
+  }
 }
 
 async function machineAccess(admin) {

@@ -70,7 +70,7 @@ export const POST = withAuth(async ({ user, request }) => {
 
   if (input.action === "disable") {
     if (!current.totpEnabled) return apiError("Already disabled", 422);
-    if (!input.password || !verifyPassword(input.password, current.passwordHash)) {
+    if (!input.password || !(await verifyPassword(input.password, current.passwordHash))) {
       return apiError("Incorrect password", 401);
     }
 
@@ -93,7 +93,7 @@ export const POST = withAuth(async ({ user, request }) => {
 
   // regenerate-backup-codes
   if (!current.totpEnabled) return apiError("Two-factor authentication is not enabled", 422);
-  if (!input.password || !verifyPassword(input.password, current.passwordHash)) {
+  if (!input.password || !(await verifyPassword(input.password, current.passwordHash))) {
     return apiError("Incorrect password", 401);
   }
 

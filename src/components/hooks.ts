@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 
 /** Closes a popover on Escape, on a press outside it, and when focus leaves it. */
 export function useDismiss(onClose: () => void, active: boolean) {
@@ -34,6 +35,32 @@ export function useDismiss(onClose: () => void, active: boolean) {
   return ref;
 }
 
+/**
+ * Asks before unsaved text is lost, both on closing the tab and on following a link inside the console.
+ * shortcut: the back button and the palette are not covered, add them when Next.js can block a navigation itself.
+ */
+export function useUnsaved(dirty: boolean) {
+  const { t } = useI18n();
+  const question = t("common.leaveAsk");
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || link.target === "_blank" || link.hasAttribute("download") || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (link.pathname === window.location.pathname || window.confirm(question)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty, question]);
+}
+
 /** A form that opens from its button or from `?new=1` in the address, which is how the menu and the palette reach it. */
 export function useNewForm() {
   const router = useRouter();
@@ -45,8 +72,11 @@ export function useNewForm() {
     show: () => setPressed(true),
     close: () => {
       setPressed(false);
-      // Reloading the page must not open the form again.
-      if (asked) router.replace(pathname, { scroll: false });
+      if (!asked) return;
+      // Reloading the page must not open the form again. The filters stay.
+      const params = new URLSearchParams(window.location.search);
+      params.delete("new");
+      router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
     },
   };
 }

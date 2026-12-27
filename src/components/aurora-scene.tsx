@@ -31,6 +31,8 @@ export function AuroraScene({ variant, effects, className }: { variant: keyof ty
     let dispose: (() => void) | undefined;
     let cancelled = false;
     const start = async () => {
+      // Hidden on a phone: nothing is worth downloading a 3D library for.
+      if (!canvas.current?.clientWidth) return;
       try {
         const { mountAurora } = await import("@/lib/scene/aurora");
         if (cancelled || !canvas.current) return;

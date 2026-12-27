@@ -1,3 +1,5 @@
+import { uzbek } from "@/lib/uzbek";
+
 /**
  * The API answers in English, which is what scripts and logs want. This maps
  * those messages to the language of the person looking at the screen. A message
@@ -26,6 +28,8 @@ const EXACT: Record<string, Pair> = {
   "Changing a published runbook needs the runbook:publish permission": ["Nashr etilgan runbookni o'zgartirish uchun nashr qilish huquqi kerak", "Чтобы менять опубликованный ранбук, нужно право публикации"],
   "You can save a draft, but publishing needs the runbook:publish permission": ["Qoralama saqlashingiz mumkin, nashr qilish uchun alohida huquq kerak", "Можно сохранить черновик, для публикации нужно отдельное право"],
   "This runbook has no executable checklist. Add `- [ ] step` items to its body.": ["Bu runbookda bajariladigan qadam yo'q. Matnga `- [ ] qadam` qatorlarini qo'shing.", "В ранбуке нет шагов для выполнения. Добавьте в текст строки `- [ ] шаг`."],
+  "Only a published runbook can be run": ["Faqat nashr etilgan runbookni bajarish mumkin. Avval uni nashr qiling.", "Выполнять можно только опубликованный ранбук. Сначала опубликуйте его."],
+  "Cross-origin request blocked": ["So'rov boshqa saytdan yuborilgani uchun rad etildi. Konsolni o'z manzilidan oching.", "Запрос отклонён: он отправлен с другого сайта. Откройте консоль по её адресу."],
   "Change the temporary password first": ["Avval vaqtinchalik parolni almashtiring", "Сначала смените временный пароль"],
   "The new password has to differ from the current one": ["Yangi parol joriysidan farq qilishi kerak", "Новый пароль должен отличаться от текущего"],
   "Only an administrator can manage administrators": ["Administratorlarni faqat administrator boshqara oladi", "Управлять администраторами может только администратор"],
@@ -49,6 +53,7 @@ const EXACT: Record<string, Pair> = {
   "Must be an http(s) link": ["http:// yoki https:// bilan boshlanadigan havola kiriting", "Укажите ссылку, начинающуюся с http:// или https://"],
   "This section is switched off for your role": ["Bu bo'lim rolingiz uchun o'chirilgan", "Этот раздел выключен для вашей роли"],
   "Write something first": ["Avval biror narsa yozing", "Сначала что-нибудь напишите"],
+  "Nothing to update": ["O'zgartiradigan narsa yo'q", "Нечего менять"],
   "Nothing to change": ["O'zgartiradigan narsa yo'q", "Нечего менять"],
   "Only the owner can change who sees this": ["Kimga ko'rinishini faqat egasi o'zgartira oladi", "Менять доступ может только владелец"],
   "Only the owner or an editor can delete this": ["Buni faqat egasi yoki yetakchi muhandis o'chira oladi", "Удалить это может только владелец или ведущий инженер"],
@@ -91,7 +96,9 @@ function pick(pair: Pair, locale: "uz" | "ru") {
   return pair[locale === "uz" ? 0 : 1];
 }
 
-export function localizeError(message: string, locale: string): string {
+export const localizeError = (message: string, locale: string): string => (locale === "uz" ? uzbek(localize(message, locale)) : localize(message, locale));
+
+function localize(message: string, locale: string): string {
   if (locale !== "uz" && locale !== "ru") return message;
   const exact = EXACT[message];
   if (exact) return pick(exact, locale);
@@ -107,7 +114,7 @@ export function localizeError(message: string, locale: string): string {
   // Validation errors arrive as "field.path: message".
   const field = /^([\w.]+): (.+)$/.exec(message);
   if (field) {
-    const inner = localizeError(field[2]!, locale);
+    const inner = localize(field[2]!, locale);
     return inner === field[2] ? message : `${field[1]}: ${inner}`;
   }
   return message;

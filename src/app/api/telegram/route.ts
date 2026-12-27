@@ -69,7 +69,7 @@ export const POST = withPermission("integrations:manage", async ({ user, request
     const result = await setWebhook(`${input.url.replace(/\/$/, "")}/api/telegram/webhook`, secret, token);
     if (!result.ok) return json({ error: result.error }, 422);
     await updateSettings({
-      telegram: { ...appSettings.telegram, webhookSecret: secret, pollingEnabled: false },
+      telegram: { webhookSecret: secret, pollingEnabled: false },
     });
     await setBotCommands(token);
     await logActivity({
@@ -84,6 +84,6 @@ export const POST = withPermission("integrations:manage", async ({ user, request
   }
 
   const result = await deleteWebhook(token);
-  await updateSettings({ telegram: { ...appSettings.telegram, webhookSecret: "", pollingEnabled: true } });
+  await updateSettings({ telegram: { webhookSecret: "", pollingEnabled: true } });
   return json(result.ok ? { ok: true } : { error: result.error }, result.ok ? 200 : 422);
 });
